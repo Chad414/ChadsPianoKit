@@ -5,8 +5,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -14,6 +18,10 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,6 +39,7 @@ import androidx.compose.ui.unit.dp
 internal fun ScalesScreen() {
     var root by rememberSaveable { mutableIntStateOf(0) }
     var typeIndex by rememberSaveable { mutableIntStateOf(0) }
+    var showTriads by rememberSaveable { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(false) }
     val type = ScaleType.entries[typeIndex]
     val scale = remember(root, type) { pianoScale(root, type) }
@@ -74,15 +83,45 @@ internal fun ScalesScreen() {
                 }
             }
         }
-        Panel(Modifier.fillMaxWidth()) {
-            Text("${scale.notes[root]} · ${type.label}", style = MaterialTheme.typography.titleLarge)
-            Text(scale.notes.values.joinToString("   ·   "), color = Green, fontWeight = FontWeight.Bold)
-            Keyboard(
-                highlighted = { pitchClass(it) in scale.notes },
-                name = { scale.notes[pitchClass(it)] ?: chromaticNames[pitchClass(it)] },
-                isRoot = { pitchClass(it) == root },
-            )
-            Text("● Root note  ·  Green keys are in the scale  ·  Scroll the keyboard if needed", color = Muted, style = MaterialTheme.typography.bodySmall)
+        val scaleTitle = "${scale.notes[root]} · ${type.label}"
+        val triads = if (showTriads) remember(scale) { scaleTriads(scale) } else emptyList()
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val heading: @Composable () -> Unit = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(scaleTitle, style = MaterialTheme.typography.titleLarge)
+                    if (triads.isNotEmpty()) {
+                        Text("Each triad uses every other scale note. The dot marks the chord root.", color = Muted)
+                    }
+                }
+            }
+            if (maxWidth >= 820.dp) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    heading()
+                    ScaleViewPicker(showTriads) { showTriads = it }
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ScaleViewPicker(showTriads) { showTriads = it }
+                    heading()
+                }
+            }
+        }
+        if (showTriads) {
+            ScaleTriadGrid(triads)
+        } else {
+            Panel(Modifier.fillMaxWidth()) {
+                Text(scale.notes.values.joinToString("   ·   "), color = Green, fontWeight = FontWeight.Bold)
+                Keyboard(
+                    highlighted = { pitchClass(it) in scale.notes },
+                    name = { scale.notes[pitchClass(it)] ?: chromaticNames[pitchClass(it)] },
+                    isRoot = { pitchClass(it) == root },
+                )
+                Text("● Root note  ·  Green keys are in the scale  ·  Scroll the keyboard if needed", color = Muted, style = MaterialTheme.typography.bodySmall)
+            }
         }
         Panel(Modifier.fillMaxWidth()) {
             Text("Key signature · ${scale.signature.description}", style = MaterialTheme.typography.titleLarge)
@@ -91,6 +130,68 @@ internal fun ScalesScreen() {
                     .filter(String::isNotEmpty).joinToString("   ·   "),
                 color = Muted,
             )
+        }
+    }
+}
+
+@Composable
+private fun ScaleViewPicker(showTriads: Boolean, onSelect: (Boolean) -> Unit) {
+    SingleChoiceSegmentedButtonRow(Modifier.width(260.dp)) {
+        SegmentedButton(
+            selected = !showTriads,
+            onClick = { onSelect(false) },
+            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+        ) { Text("Keyboard") }
+        SegmentedButton(
+            selected = showTriads,
+            onClick = { onSelect(true) },
+            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+        ) { Text("Chords in key") }
+    }
+}
+
+@Composable
+private fun ScaleTriadGrid(triads: List<ScaleTriad>) {
+    if (triads.isEmpty()) {
+        Panel(Modifier.fillMaxWidth()) {
+            Text("Choose a seven-note scale to see its diatonic triads.", color = Muted)
+        }
+        return
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = when {
+            maxWidth >= 1000.dp -> 4
+            maxWidth >= 750.dp -> 3
+            maxWidth >= 500.dp -> 2
+            else -> 1
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            triads.chunked(columns).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    row.forEach { triad ->
+                        Panel(Modifier.weight(1f)) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                ) {
+                                    Text(
+                                        triad.numeral, Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                        style = MaterialTheme.typography.labelLarge, color = Green,
+                                    )
+                                }
+                                Text(triad.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            }
+                            Text(triad.notes.values.joinToString("  ·  "), style = MaterialTheme.typography.bodyMedium, color = Muted)
+                            TriadKeyboard(triad)
+                        }
+                    }
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
         }
     }
 }

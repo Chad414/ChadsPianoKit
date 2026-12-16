@@ -74,6 +74,39 @@ internal fun pianoScale(root: Int, type: ScaleType): PianoScale {
     return PianoScale(notes, signature(fifths))
 }
 
+internal data class ScaleTriad(val numeral: String, val name: String, val notes: Map<Int, String>) {
+    val root: Int get() = notes.keys.first()
+}
+
+private enum class TriadQuality(val label: String, val third: Int, val fifth: Int) {
+    Major("Major", 4, 7),
+    Minor("Minor", 3, 7),
+    Diminished("Diminished", 3, 6),
+    Augmented("Augmented", 4, 8),
+}
+
+private val romanDegrees = listOf("I", "II", "III", "IV", "V", "VI", "VII")
+
+internal fun scaleTriads(scale: PianoScale): List<ScaleTriad> {
+    val degrees = scale.notes.entries.toList()
+    if (degrees.size != romanDegrees.size) return emptyList()
+    return degrees.mapIndexed { index, root ->
+        val third = degrees[(index + 2) % degrees.size]
+        val fifth = degrees[(index + 4) % degrees.size]
+        val thirdInterval = pitchClass(third.key - root.key)
+        val fifthInterval = pitchClass(fifth.key - root.key)
+        val quality = TriadQuality.entries.first { it.third == thirdInterval && it.fifth == fifthInterval }
+        val degree = romanDegrees[index]
+        val numeral = when (quality) {
+            TriadQuality.Major -> degree
+            TriadQuality.Minor -> degree.lowercase()
+            TriadQuality.Diminished -> degree.lowercase() + "°"
+            TriadQuality.Augmented -> "$degree+"
+        }
+        ScaleTriad(numeral, "${root.value} ${quality.label}", mapOf(root.toPair(), third.toPair(), fifth.toPair()))
+    }
+}
+
 internal data class ChordMatch(val name: String, val symbol: String, val position: String)
 
 private class ChordPattern(val suffix: String, val quality: String, vararg intervals: Int) {

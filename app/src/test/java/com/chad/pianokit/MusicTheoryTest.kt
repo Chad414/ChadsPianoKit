@@ -24,6 +24,39 @@ class MusicTheoryTest {
         assertEquals("G♭", pianoScale(0, ScaleType.Blues).notes[6])
     }
 
+    @Test fun buildsCMajorTriadsInScaleOrder() {
+        val triads = scaleTriads(pianoScale(0, ScaleType.Major))
+        assertEquals(listOf("I", "ii", "iii", "IV", "V", "vi", "vii°"), triads.map { it.numeral })
+        assertEquals(
+            listOf("C Major", "D Minor", "E Minor", "F Major", "G Major", "A Minor", "B Diminished"),
+            triads.map { it.name },
+        )
+        assertEquals(
+            listOf("CEG", "DFA", "EGB", "FAC", "GBD", "ACE", "BDF"),
+            triads.map { it.notes.values.joinToString("") },
+        )
+    }
+
+    @Test fun harmonicMinorBuildsAugmentedAndMajorTriads() {
+        val triads = scaleTriads(pianoScale(9, ScaleType.HarmonicMinor))
+        assertEquals("A Minor", triads.first().name)
+        assertEquals(ScaleTriad("III+", "C Augmented", mapOf(0 to "C", 4 to "E", 8 to "G♯")), triads[2])
+        assertEquals(ScaleTriad("V", "E Major", mapOf(4 to "E", 8 to "G♯", 11 to "B")), triads[4])
+    }
+
+    @Test fun flatKeyTriadsPreserveSpelling() {
+        val triads = scaleTriads(pianoScale(10, ScaleType.Major))
+        assertEquals(ScaleTriad("I", "B♭ Major", mapOf(10 to "B♭", 2 to "D", 5 to "F")), triads.first())
+        assertEquals(ScaleTriad("IV", "E♭ Major", mapOf(3 to "E♭", 7 to "G", 10 to "B♭")), triads[3])
+        assertEquals(listOf("A", "C", "E♭"), triads.last().notes.values.toList())
+    }
+
+    @Test fun doesNotBuildDiatonicTriadsForPentatonicOrBluesScales() {
+        for (type in listOf(ScaleType.MajorPentatonic, ScaleType.MinorPentatonic, ScaleType.Blues)) {
+            assertTrue(scaleTriads(pianoScale(0, type)).isEmpty())
+        }
+    }
+
     @Test fun identifiesInversionsAndOctaveDoublings() {
         assertEquals(
             listOf(ChordMatch("C Major", "C/E", "1st inversion (E in bass)")),
