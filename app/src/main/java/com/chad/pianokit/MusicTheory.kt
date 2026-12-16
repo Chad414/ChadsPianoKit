@@ -74,30 +74,54 @@ internal fun pianoScale(root: Int, type: ScaleType): PianoScale {
     return PianoScale(notes, signature(fifths))
 }
 
-private data class ChordPattern(val suffix: String, val intervals: Set<Int>)
-private fun pattern(suffix: String, vararg intervals: Int) = ChordPattern(suffix, setOf(0, *intervals.toTypedArray()))
+internal data class ChordMatch(val name: String, val symbol: String, val position: String)
+
+private class ChordPattern(val suffix: String, val quality: String, vararg intervals: Int) {
+    val tones = listOf(0) + intervals.map(::pitchClass)
+    val pitchClasses = tones.toSet()
+}
+
 private val chordPatterns = listOf(
-    pattern("", 4, 7), pattern("m", 3, 7), pattern("dim", 3, 6), pattern("aug", 4, 8),
-    pattern("sus2", 2, 7), pattern("sus4", 5, 7),
-    pattern("6", 4, 7, 9), pattern("m6", 3, 7, 9),
-    pattern("7", 4, 7, 10), pattern("maj7", 4, 7, 11), pattern("m7", 3, 7, 10),
-    pattern("m(maj7)", 3, 7, 11), pattern("dim7", 3, 6, 9), pattern("m7♭5", 3, 6, 10),
-    pattern("7sus4", 5, 7, 10), pattern("7♯5", 4, 8, 10),
-    pattern("add9", 2, 4, 7), pattern("m(add9)", 2, 3, 7),
-    pattern("9", 2, 4, 7, 10), pattern("maj9", 2, 4, 7, 11), pattern("m9", 2, 3, 7, 10),
-    pattern("6/9", 2, 4, 7, 9),
+    ChordPattern("", "Major", 4, 7),
+    ChordPattern("m", "Minor", 3, 7),
+    ChordPattern("dim", "Diminished", 3, 6),
+    ChordPattern("aug", "Augmented", 4, 8),
+    ChordPattern("sus2", "Suspended 2nd", 2, 7),
+    ChordPattern("sus4", "Suspended 4th", 5, 7),
+    ChordPattern("6", "Major 6th", 4, 7, 9),
+    ChordPattern("m6", "Minor 6th", 3, 7, 9),
+    ChordPattern("7", "Dominant 7th", 4, 7, 10),
+    ChordPattern("maj7", "Major 7th", 4, 7, 11),
+    ChordPattern("m7", "Minor 7th", 3, 7, 10),
+    ChordPattern("m(maj7)", "Minor Major 7th", 3, 7, 11),
+    ChordPattern("dim7", "Diminished 7th", 3, 6, 9),
+    ChordPattern("m7♭5", "Half-Diminished 7th", 3, 6, 10),
+    ChordPattern("7sus4", "Dominant 7th Suspended 4th", 5, 7, 10),
+    ChordPattern("7♯5", "Dominant 7th Sharp 5th", 4, 8, 10),
+    ChordPattern("add9", "Major Add 9th", 4, 7, 14),
+    ChordPattern("m(add9)", "Minor Add 9th", 3, 7, 14),
+    ChordPattern("9", "Dominant 9th", 4, 7, 10, 14),
+    ChordPattern("maj9", "Major 9th", 4, 7, 11, 14),
+    ChordPattern("m9", "Minor 9th", 3, 7, 10, 14),
+    ChordPattern("6/9", "Major 6th Add 9th", 4, 7, 9, 14),
 )
 
-internal fun identifyChords(midiNotes: Collection<Int>): List<String> {
+private val inversionOrdinals = listOf("1st", "2nd", "3rd", "4th")
+
+internal fun identifyChords(midiNotes: Collection<Int>): List<ChordMatch> {
     val bass = pitchClass(midiNotes.minOrNull() ?: return emptyList())
     val pitches = midiNotes.map(::pitchClass).toSet()
     return pitches.sortedWith(compareByDescending<Int> { it == bass }.thenBy { it }).flatMap { root ->
         val intervals = pitches.map { pitchClass(it - root) }.toSet()
-        chordPatterns.filter { it.intervals == intervals }.map { pattern ->
+        chordPatterns.filter { it.pitchClasses == intervals }.map { pattern ->
             val rootName = chromaticNames[root]
             val bassScale = pianoScale(root, if (3 in intervals) ScaleType.Minor else ScaleType.Major)
             val bassName = bassScale.notes[bass] ?: chromaticNames[bass]
-            rootName + pattern.suffix + if (bass == root) "" else "/$bassName"
+            val inversion = pattern.tones.indexOf(pitchClass(bass - root))
+            val symbol = rootName + pattern.suffix + if (inversion == 0) "" else "/$bassName"
+            val position = if (inversion == 0) "Root position"
+                else "${inversionOrdinals[inversion - 1]} inversion ($bassName in bass)"
+            ChordMatch("$rootName ${pattern.quality}", symbol, position)
         }
     }
 }

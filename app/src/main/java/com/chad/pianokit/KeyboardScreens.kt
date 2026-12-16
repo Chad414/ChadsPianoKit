@@ -11,6 +11,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -123,8 +124,14 @@ internal fun ChordsScreen() {
             if (matches.isEmpty()) {
                 Text(if (notes.map(::pitchClass).distinct().size < 3) "Choose at least three different notes." else "No matching chord for this set of notes.", color = Muted)
             } else {
-                Text(matches.joinToString("   ·   "), style = MaterialTheme.typography.headlineSmall, color = Green)
-                Text("A slash note names the bass: C/E is a C major chord with E on the bottom.", color = Muted)
+                matches.forEachIndexed { index, match ->
+                    if (index > 0) HorizontalDivider(color = Line)
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(match.name, style = MaterialTheme.typography.headlineSmall, color = Green)
+                        Text(match.position, style = MaterialTheme.typography.bodyMedium)
+                        Text(match.symbol, style = MaterialTheme.typography.labelMedium, color = Muted)
+                    }
+                }
             }
         }
     }
