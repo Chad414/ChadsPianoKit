@@ -1,0 +1,176 @@
+package com.chad.pianokit
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+internal val Ink = Color(0xFF202922)
+internal val Muted = Color(0xFF526257)
+internal val Green = Color(0xFF236047)
+internal val Paper = Color(0xFFF7F5EF)
+internal val CardPaper = Color(0xFFFFFDF8)
+internal val Line = Color(0xFFDDDCD1)
+
+private val Colors = lightColorScheme(
+    primary = Green, onPrimary = Color.White,
+    primaryContainer = Color(0xFFCEE8D9), onPrimaryContainer = Ink,
+    secondaryContainer = Color(0xFFDCE9DD), onSecondaryContainer = Ink,
+    surface = CardPaper, onSurface = Ink, onSurfaceVariant = Muted,
+    background = Paper, onBackground = Ink, outline = Color(0xFF77867A), outlineVariant = Line,
+)
+private val PianoTypography = Typography(
+    headlineLarge = TextStyle(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Normal, fontSize = 39.sp, lineHeight = 44.sp),
+    titleLarge = TextStyle(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 23.sp, lineHeight = 29.sp),
+)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            MaterialTheme(colorScheme = Colors, typography = PianoTypography) {
+                PianoKit()
+            }
+        }
+    }
+}
+
+private enum class Tab(val label: String, val icon: String) {
+    Scales("Scales / Keys", "♬"),
+    Chords("Chords", "♯"),
+    Reference("Cheat Sheet", "♫"),
+    Tuner("Tuner", "◉"),
+}
+
+@Composable
+private fun PianoKit() {
+    var active by rememberSaveable { mutableIntStateOf(0) }
+    val holder = rememberSaveableStateHolder()
+    BoxWithConstraints(Modifier.fillMaxSize().background(Paper).windowInsetsPadding(WindowInsets.safeDrawing)) {
+        val rail = maxWidth >= 690.dp
+        Row(Modifier.fillMaxSize()) {
+            if (rail) {
+                NavigationRail(containerColor = CardPaper, contentColor = Ink) {
+                    Box(
+                        Modifier.padding(top = 16.dp, bottom = 14.dp).size(42.dp)
+                            .background(Green, RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) { Text("♫", color = Color.White, fontSize = 23.sp) }
+                    Tab.entries.forEachIndexed { i, tab ->
+                        NavigationRailItem(
+                            selected = active == i, onClick = { active = i },
+                            icon = { TabIcon(tab) }, label = { Text(tab.label, fontSize = 11.sp) },
+                        )
+                    }
+                }
+            }
+            Column(Modifier.weight(1f).fillMaxSize()) {
+                Row(
+                    Modifier.fillMaxWidth().background(CardPaper).padding(horizontal = 24.dp, vertical = 13.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Chad's Piano Kit", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    if (rail) Text("PIANO PRACTICE COMPANION", color = Muted, fontSize = 11.sp, letterSpacing = 1.7.sp)
+                }
+                HorizontalDivider(color = Line)
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                    holder.SaveableStateProvider(active) {
+                        when (Tab.entries[active]) {
+                            Tab.Scales -> ScalesScreen()
+                            Tab.Chords -> ChordsScreen()
+                            Tab.Reference -> CheatSheet()
+                            Tab.Tuner -> TunerScreen()
+                        }
+                    }
+                }
+                if (!rail) {
+                    NavigationBar(containerColor = CardPaper) {
+                        Tab.entries.forEachIndexed { i, tab ->
+                            NavigationBarItem(
+                                selected = active == i, onClick = { active = i },
+                                icon = { TabIcon(tab) }, label = { Text(tab.label, fontSize = 10.sp) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TabIcon(tab: Tab) {
+    Text(tab.icon, fontSize = 22.sp, lineHeight = 24.sp)
+}
+
+@Composable
+internal fun Page(section: String, title: String, subtitle: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(15.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(section, color = Green, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 1.6.sp)
+            Text(title, style = MaterialTheme.typography.headlineLarge, color = Ink)
+            Text(subtitle, color = Muted, style = MaterialTheme.typography.bodyLarge)
+        }
+        content()
+    }
+}
+
+@Composable
+internal fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        modifier = modifier, shape = RoundedCornerShape(16.dp), color = CardPaper,
+        border = androidx.compose.foundation.BorderStroke(1.dp, Line),
+    ) {
+        Column(
+            Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            content = content,
+        )
+    }
+}

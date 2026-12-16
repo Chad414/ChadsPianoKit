@@ -1,2 +1,24 @@
-# ChadsPianoKit
-Chad's Piano Kit — Android tablet app: scale highlighter, chord identifier, sheet music cheat sheet, tuner
+# Chad's Piano Kit
+
+An offline Android reference for the tablet on your piano. It supports Android 8.0 (API 26) and newer, in landscape or portrait.
+
+- **Scales & keys:** Choose a root and scale, then use the highlighted two-octave keyboard as a reference. The displayed signature is shared with its parent diatonic key; chromatic alterations within a scale are written separately in its note names. Melodic minor uses the ascending form.
+- **Chord identifier:** Tap notes to select a voicing. The app matches complete pitch-class sets and uses the lowest selected key as the bass in slash chords. Unrecognized or incomplete voicings aren't guessed.
+- **Cheat sheet:** Learn to read the grand staff, rhythms, key and time signatures, and common markings.
+- **Tuner:** Tap Start listening and grant microphone access, then play or hum one note at a time. Set the A4 reference to match your instrument. Audio is analyzed on-device in memory, not saved or sent anywhere.
+
+## Build and test
+
+Use JDK 17 and Android SDK Platform 35 / Build Tools 35.0.0. Set `ANDROID_HOME` to your SDK or set `sdk.dir` in an untracked `local.properties`.
+
+```sh
+sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+./gradlew testDebugUnitTest assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+The debug APK is also uploaded by GitHub Actions. A connected device or emulator is only needed to run the app, not to build it.
+
+If Maven Central rate-limits your build, set `PIANOKIT_MAVEN_MIRROR` to an alternate Maven Central URL such as `https://repo1.maven.org/maven2/`.
+
+Musical glyphs use Noto Music under the [SIL Open Font License](app/src/main/assets/NOTO-MUSIC-OFL.txt).
