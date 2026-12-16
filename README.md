@@ -13,11 +13,12 @@ Use JDK 17 and Android SDK Platform 35 / Build Tools 35.0.0. Set `ANDROID_HOME` 
 
 ```sh
 sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
-./gradlew testDebugUnitTest assembleDebug
+./gradlew testDebugUnitTest
+./gradlew assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-The debug APK is also uploaded by GitHub Actions. A connected device or emulator is only needed to run the app, not to build it.
+Build the debug APK locally with `./gradlew assembleDebug`. The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. A connected device or emulator is only needed to run the app, not to build it.
 
 If Maven Central rate-limits your build, set `PIANOKIT_MAVEN_MIRROR` to an alternate Maven Central URL such as `https://repo1.maven.org/maven2/`.
 
