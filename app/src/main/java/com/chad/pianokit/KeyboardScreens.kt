@@ -199,24 +199,45 @@ private fun ScaleTriadGrid(triads: List<ScaleTriad>) {
 @Composable
 internal fun ChordsScreen() {
     var selected by rememberSaveable { mutableStateOf(intArrayOf()) }
-    val notes = selected.toSet()
-    val matches = remember(selected) { identifyChords(notes) }
-    Page("02 / NAME A VOICING", "Chord identifier", "Tap the keys in your voicing. The lowest selected note is treated as the bass.") {
+    var hold by rememberSaveable { mutableStateOf(false) }
+    var useMidi by remember { mutableStateOf(false) }
+    val midi = rememberChordMidi { useMidi = true }
+    val manualNotes = remember(selected) { selected.toSet() }
+    val notes = if (!useMidi) manualNotes else if (hold) midi.latched else midi.held
+    val matches = remember(notes) { identifyChords(notes) }
+    Page("02 / NAME A VOICING", "Chord identifier", "Play a MIDI keyboard or tap the keys. The lowest selected note is treated as the bass.") {
         Panel(Modifier.fillMaxWidth()) {
+            ChordMidiControls(midi, hold) {
+                midi.clearLatch()
+                hold = it
+            }
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("Select notes", style = MaterialTheme.typography.titleLarge)
-                Button(onClick = { selected = intArrayOf() }, enabled = selected.isNotEmpty()) { Text("Clear") }
+                Button(
+                    onClick = {
+                        selected = intArrayOf()
+                        midi.clearLatch()
+                    },
+                    enabled = notes.isNotEmpty() && (!useMidi || midi.held.isEmpty()),
+                ) { Text("Clear") }
             }
             Keyboard(
                 highlighted = { it in notes },
                 name = { chromaticNames[pitchClass(it)] },
-                onToggle = { midi -> selected = (if (midi in notes) notes - midi else notes + midi).sorted().toIntArray() },
+                onToggle = { key ->
+                    val tapped = if (useMidi) emptySet() else manualNotes
+                    selected = (if (key in tapped) tapped - key else tapped + key).sorted().toIntArray()
+                    useMidi = false
+                    midi.clearLatch()
+                },
+                keys = chordKeyboardRange(notes),
+                inputEnabled = midi.held.isEmpty(),
             )
             Text(
-                if (selected.isEmpty()) "No notes selected" else selected.joinToString("   ·   ") { chromaticNames[pitchClass(it)] + octave(it) },
+                if (notes.isEmpty()) "No notes selected" else notes.sorted().joinToString("   ·   ") { chromaticNames[pitchClass(it)] + octave(it) },
                 color = Muted,
             )
         }

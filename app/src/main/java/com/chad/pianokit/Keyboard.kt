@@ -37,7 +37,9 @@ internal fun Keyboard(
     name: (Int) -> String,
     isRoot: (Int) -> Boolean = { false },
     onToggle: ((Int) -> Unit)? = null,
-) = PianoDiagram(48..72, false, highlighted, name, isRoot, onToggle)
+    keys: IntRange = defaultKeyboardRange,
+    inputEnabled: Boolean = true,
+) = PianoDiagram(keys, false, highlighted, name, isRoot, onToggle, inputEnabled)
 
 @Composable
 internal fun TriadKeyboard(triad: ScaleTriad) {
@@ -60,6 +62,7 @@ private fun PianoDiagram(
     name: (Int) -> String,
     isRoot: (Int) -> Boolean,
     onToggle: ((Int) -> Unit)? = null,
+    inputEnabled: Boolean = true,
 ) {
     val (blackKeys, whiteKeys) = remember(keys) { keys.partition { pitchClass(it) in blackPitches } }
     val whiteHeight = if (compact) 69.dp else 164.dp
@@ -75,13 +78,13 @@ private fun PianoDiagram(
             Box(Modifier.width(keyboardWidth).height(whiteHeight)) {
                 Row {
                     whiteKeys.forEach { midi ->
-                        PianoKey(midi, name(midi), whiteWidth, whiteHeight, false, compact, highlighted(midi), isRoot(midi), onToggle)
+                        PianoKey(midi, name(midi), whiteWidth, whiteHeight, false, compact, highlighted(midi), isRoot(midi), onToggle, inputEnabled)
                     }
                 }
                 blackKeys.forEach { midi ->
                     val index = whiteKeys.count { it < midi }
                     Box(Modifier.offset(x = whiteWidth * index - blackWidth / 2)) {
-                        PianoKey(midi, name(midi), blackWidth, blackHeight, true, compact, highlighted(midi), isRoot(midi), onToggle)
+                        PianoKey(midi, name(midi), blackWidth, blackHeight, true, compact, highlighted(midi), isRoot(midi), onToggle, inputEnabled)
                     }
                 }
             }
@@ -93,6 +96,7 @@ private fun PianoDiagram(
 private fun PianoKey(
     midi: Int, name: String, width: Dp, height: Dp, black: Boolean,
     compact: Boolean, active: Boolean, root: Boolean, toggle: ((Int) -> Unit)?,
+    inputEnabled: Boolean,
 ) {
     val background = when {
         root -> Green
@@ -104,7 +108,7 @@ private fun PianoKey(
     val foreground = if (root || black) Color.White else Ink
     val radius = if (compact) 4.dp else 6.dp
     val shape = RoundedCornerShape(bottomStart = radius, bottomEnd = radius)
-    val input = if (toggle == null) Modifier else Modifier.toggleable(active, role = Role.Checkbox) { toggle(midi) }
+    val input = if (toggle == null) Modifier else Modifier.toggleable(active, enabled = inputEnabled, role = Role.Checkbox) { toggle(midi) }
     Box(
         Modifier.size(width, height).padding(horizontal = 0.5.dp)
             .background(background, shape).border(1.dp, if (black) Ink else Line, shape)
