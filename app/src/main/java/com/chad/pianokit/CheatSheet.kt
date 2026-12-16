@@ -1,5 +1,8 @@
 package com.chad.pianokit
 
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -17,12 +20,17 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.Font
@@ -77,41 +85,83 @@ private fun StaffCard() {
         ReferenceEntry("Treble spaces", "F A C E · spells FACE")
         ReferenceEntry("Bass lines", "G B D F A · Good Boys Do Fine Always")
         ReferenceEntry("Bass spaces", "A C E G · All Cows Eat Grass")
-        Text("Read lines and spaces from bottom to top.", color = Muted, style = MaterialTheme.typography.bodySmall)
+        Text("Read each staff from bottom to top. Dark noteheads sit on lines; green ones sit in spaces.", color = Muted, style = MaterialTheme.typography.bodySmall)
     }
 }
 
 @Composable
 private fun GrandStaff() {
-    Box(Modifier.fillMaxWidth().height(144.dp).semantics { contentDescription = "Grand staff with treble clef above bass clef and middle C on its ledger line" }) {
-        Canvas(Modifier.matchParentSize()) {
-            val left = 18.dp.toPx()
-            val gap = 8.dp.toPx()
-            val top = 32.dp.toPx()
-            val bottom = 80.dp.toPx()
-            for (staff in listOf(top, bottom)) {
-                for (line in 0..4) {
-                    val y = staff + line * gap
-                    drawLine(Muted, Offset(left, y), Offset(size.width - left, y), 1.dp.toPx())
-                }
-            }
-            drawLine(Ink, Offset(left, top), Offset(left, bottom + gap * 4), 1.5.dp.toPx())
-            val middle = Offset(size.width * 0.57f, (top + 4 * gap + bottom) / 2)
-            val brace = Path().apply {
-                val x = 10.dp.toPx()
-                moveTo(x + gap / 2, top)
-                cubicTo(x - gap, top + gap, x + gap, middle.y - gap, x - gap / 2, middle.y)
-                cubicTo(x + gap, middle.y + gap, x - gap, bottom + 3 * gap, x + gap / 2, bottom + 4 * gap)
-            }
-            drawPath(brace, Ink, style = Stroke(1.3.dp.toPx()))
-            drawLine(Green, middle.copy(x = middle.x - gap * 1.6f), middle.copy(x = middle.x + gap * 1.6f), 1.2.dp.toPx())
-            drawOval(Green, topLeft = Offset(middle.x - gap * 0.73f, middle.y - gap / 2), size = Size(gap * 1.46f, gap))
-            drawLine(Green, Offset(middle.x + gap * 0.65f, middle.y), Offset(middle.x + gap * 0.65f, middle.y - 3 * gap), 1.2.dp.toPx())
+    val resources = LocalContext.current.resources
+    val clefFont = remember(resources) { resources.getFont(R.font.noto_music) }
+    Canvas(
+        Modifier.fillMaxWidth().height(198.dp).semantics {
+            contentDescription = "Grand staff with labeled notes, treble clef on the G line, bass clef on the F line, and Middle C between the staves"
+        },
+    ) {
+        val left = 20.dp.toPx()
+        val right = size.width - 6.dp.toPx()
+        val step = 10.dp.toPx()
+        val treble = 38.dp.toPx()
+        val bass = 124.dp.toPx()
+        val bassBottom = bass + 4 * step
+        val middle = Offset(size.width / 2, (treble + 4 * step + bass) / 2)
+        drawLabeledStaff(left, right, treble, step, "EFGABCDEF", treble - 19.dp.toPx())
+        drawLabeledStaff(left, right, bass, step, "GABCDEFGA", bassBottom + 23.dp.toPx())
+        drawLine(Ink, Offset(left, treble), Offset(left, bassBottom), 1.5.dp.toPx())
+        val brace = Path().apply {
+            val x = 10.dp.toPx()
+            moveTo(x + step / 2, treble)
+            cubicTo(x - step, treble + step, x + step, middle.y - step, x - step / 2, middle.y)
+            cubicTo(x + step, middle.y + step, x - step, bassBottom - step, x + step / 2, bassBottom)
         }
-        Text("𝄞", Modifier.offset(23.dp, 15.dp), fontFamily = MusicFont, fontSize = 36.sp, lineHeight = 46.sp)
-        Text("𝄢", Modifier.offset(23.dp, 56.dp), fontFamily = MusicFont, fontSize = 39.sp, lineHeight = 55.sp)
-        Text("Middle C", Modifier.align(Alignment.CenterEnd).padding(end = 20.dp), color = Green, style = MaterialTheme.typography.labelMedium)
+        drawPath(brace, Ink, style = Stroke(1.5.dp.toPx()))
+        drawClef("𝄞", clefFont, 36.dp.toPx(), left + step, treble + 3 * step, 0.61f)
+        drawClef("𝄢", clefFont, 43.dp.toPx(), left + step, bass + step, 0.325f)
+        drawLine(Green, middle.copy(x = middle.x - step * 1.55f), middle.copy(x = middle.x + step * 1.55f), 1.3.dp.toPx())
+        val noteCorner = Offset(middle.x - step * 0.7f, middle.y - step * 0.43f)
+        val noteSize = Size(step * 1.4f, step * 0.86f)
+        drawOval(CardPaper, noteCorner, noteSize)
+        drawOval(Green, noteCorner, noteSize, style = Stroke(1.9.dp.toPx()))
+        val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Green.toArgb()
+            textSize = 12.dp.toPx()
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        drawContext.canvas.nativeCanvas.drawText("Middle C", middle.x + step * 2, middle.y - (labelPaint.ascent() + labelPaint.descent()) / 2, labelPaint)
     }
+}
+
+private fun DrawScope.drawLabeledStaff(left: Float, right: Float, top: Float, step: Float, notes: String, labelBaseline: Float) {
+    for (line in 0..4) {
+        val y = top + line * step
+        drawLine(Muted, Offset(left, y), Offset(right, y), 1.dp.toPx())
+    }
+    val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = 11.dp.toPx()
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.DEFAULT_BOLD
+    }
+    val firstNote = left + 5 * step
+    notes.forEachIndexed { index, note ->
+        val x = firstNote + (right - step - firstNote) * index / (notes.length - 1)
+        val y = top + step * (4 - index / 2f)
+        val color = if (index % 2 == 0) Ink else Green
+        drawOval(color, Offset(x - step * 0.56f, y - step * 0.33f), Size(step * 1.12f, step * 0.66f))
+        labelPaint.color = color.toArgb()
+        drawContext.canvas.nativeCanvas.drawText(note.toString(), x, labelBaseline, labelPaint)
+    }
+}
+
+private fun DrawScope.drawClef(symbol: String, font: Typeface, glyphSize: Float, x: Float, staffLine: Float, anchor: Float) {
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = font
+        textSize = glyphSize
+        color = Ink.toArgb()
+    }
+    val bounds = Rect()
+    paint.getTextBounds(symbol, 0, symbol.length, bounds)
+    val baseline = staffLine - bounds.top - bounds.height() * anchor
+    drawContext.canvas.nativeCanvas.drawText(symbol, x, baseline, paint)
 }
 
 @Composable
