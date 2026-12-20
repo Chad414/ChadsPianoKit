@@ -9,13 +9,15 @@ import android.media.midi.MidiReceiver
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.io.Closeable
 import java.io.IOException
 
-internal class ChordMidi(context: Context, private val onPress: () -> Unit) : Closeable {
+internal class PianoMidi(context: Context, private val onNote: (Boolean) -> Unit) : Closeable {
     private val manager = context.getSystemService(MidiManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
     private val devices = mutableMapOf<Int, Connection>()
@@ -28,6 +30,8 @@ internal class ChordMidi(context: Context, private val onPress: () -> Unit) : Cl
     var latched by mutableStateOf(emptySet<Int>())
         private set
     var deviceNames by mutableStateOf(emptyList<String>())
+        private set
+    var lastPressTime by mutableLongStateOf(0L)
         private set
 
     val supported: Boolean get() = manager != null
@@ -100,7 +104,7 @@ internal class ChordMidi(context: Context, private val onPress: () -> Unit) : Cl
 
     private inner class PortSource(val port: MidiOutputPort, val deviceId: Int) : MidiReceiver() {
         var notes: Set<Int> = emptySet()
-        private val parser = MidiNotes { keys, press ->
+        private val parser = MidiNotes(onNote = onNote) { keys, press ->
             notes = keys
             updateVoicing(press)
         }
@@ -127,7 +131,7 @@ internal class ChordMidi(context: Context, private val onPress: () -> Unit) : Cl
         voicing.update(allNotes, press)
         held = voicing.held
         latched = voicing.selection(hold = true)
-        if (press) onPress()
+        if (press) lastPressTime = SystemClock.elapsedRealtimeNanos()
     }
 
     fun clearLatch() {

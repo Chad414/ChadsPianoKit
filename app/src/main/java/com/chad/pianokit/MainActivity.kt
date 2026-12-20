@@ -75,18 +75,36 @@ private val PianoTypography = Typography(
 )
 
 class MainActivity : ComponentActivity() {
+    private lateinit var practice: PracticeStore
+    private lateinit var midi: PianoMidi
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        practice = PracticeStore(applicationContext)
+        midi = PianoMidi(applicationContext, practice::record)
         enableEdgeToEdge()
         setContent {
             MaterialTheme(colorScheme = Colors, typography = PianoTypography) {
-                PianoKit()
+                PianoKit(midi, practice)
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        practice.refresh()
+        midi.start()
+    }
+
+    override fun onStop() {
+        midi.close()
+        practice.endSession()
+        super.onStop()
     }
 }
 
 private enum class Tab(val label: String, val icon: Int) {
+    Home("Home", R.drawable.ic_tab_home),
     Scales("Scales / Keys", R.drawable.ic_tab_scales),
     Chords("Chords", R.drawable.ic_tab_chords),
     Reference("Cheat Sheet", R.drawable.ic_tab_reference),
@@ -94,8 +112,8 @@ private enum class Tab(val label: String, val icon: Int) {
 }
 
 @Composable
-private fun PianoKit() {
-    var active by rememberSaveable { mutableIntStateOf(0) }
+private fun PianoKit(midi: PianoMidi, practice: PracticeStore) {
+    var active by rememberSaveable { mutableIntStateOf(Tab.Home.ordinal) }
     val holder = rememberSaveableStateHolder()
     BoxWithConstraints(Modifier.fillMaxSize().background(Paper).windowInsetsPadding(WindowInsets.safeDrawing)) {
         val rail = maxWidth >= 690.dp
@@ -146,8 +164,16 @@ private fun PianoKit() {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                     holder.SaveableStateProvider(active) {
                         when (Tab.entries[active]) {
-                            Tab.Scales -> ScalesScreen()
-                            Tab.Chords -> ChordsScreen()
+                            Tab.Home -> HomeScreen(
+                                midi = midi,
+                                practice = practice,
+                                openScales = { active = Tab.Scales.ordinal },
+                                openChords = { active = Tab.Chords.ordinal },
+                                openTuner = { active = Tab.Tuner.ordinal },
+                                openReference = { active = Tab.Reference.ordinal },
+                            )
+                            Tab.Scales -> ScalesScreen(practice.scale, practice::selectScale)
+                            Tab.Chords -> ChordsScreen(midi)
                             Tab.Reference -> CheatSheet()
                             Tab.Tuner -> TunerScreen()
                         }

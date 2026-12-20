@@ -1,6 +1,9 @@
 package com.chad.pianokit
 
-internal class MidiNotes(private val onChange: (Set<Int>, Boolean) -> Unit) {
+internal class MidiNotes(
+    private val onNote: (Boolean) -> Unit = {},
+    private val onChange: (Set<Int>, Boolean) -> Unit,
+) {
     private val channels = Array(16) { mutableSetOf<Int>() }
     private var status = 0
     private var first = -1
@@ -39,6 +42,7 @@ internal class MidiNotes(private val onChange: (Set<Int>, Boolean) -> Unit) {
                     }
                     first = -1
                     if (changed || press) onChange(channels.flatMap { it }.toSet(), press)
+                    if (press || (changed && status shr 4 in 8..9)) onNote(press)
                 }
             }
         }

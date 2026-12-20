@@ -27,7 +27,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -39,12 +39,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 @Composable
-internal fun ScalesScreen() {
-    var root by rememberSaveable { mutableIntStateOf(0) }
-    var typeIndex by rememberSaveable { mutableIntStateOf(0) }
+internal fun ScalesScreen(selection: ScaleSelection, onSelect: (ScaleSelection) -> Unit) {
+    val (root, type) = selection
     var showTriads by rememberSaveable { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(false) }
-    val type = ScaleType.entries[typeIndex]
     val scale = remember(root, type) { pianoScale(root, type) }
     Page("01 / PLAY IN KEY", "Scales & keys", "Pick a root and a scale to see which piano keys belong together.") {
         Panel(Modifier.fillMaxWidth()) {
@@ -53,7 +51,7 @@ internal fun ScalesScreen() {
                     Text("Root note", style = MaterialTheme.typography.labelLarge, color = Muted)
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         chromaticNames.forEachIndexed { index, name ->
-                            FilterChip(selected = root == index, onClick = { root = index }, label = { Text(name) })
+                            FilterChip(selected = root == index, onClick = { onSelect(selection.copy(root = index)) }, label = { Text(name) })
                         }
                     }
                 }
@@ -66,9 +64,9 @@ internal fun ScalesScreen() {
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = BlueInk),
                     ) { Text("${type.label}  ▾") }
                     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                        ScaleType.entries.forEachIndexed { index, scaleType ->
+                        ScaleType.entries.forEach { scaleType ->
                             DropdownMenuItem(text = { Text(scaleType.label) }, onClick = {
-                                typeIndex = index
+                                onSelect(selection.copy(type = scaleType))
                                 expanded = false
                             })
                         }
@@ -204,11 +202,11 @@ private fun ScaleTriadGrid(triads: List<ScaleTriad>) {
 }
 
 @Composable
-internal fun ChordsScreen() {
+internal fun ChordsScreen(midi: PianoMidi) {
     var selected by rememberSaveable { mutableStateOf(intArrayOf()) }
     var hold by rememberSaveable { mutableStateOf(false) }
-    var useMidi by remember { mutableStateOf(false) }
-    val midi = rememberChordMidi { useMidi = true }
+    var manualAtPress by rememberSaveable { mutableLongStateOf(0L) }
+    val useMidi = midi.held.isNotEmpty() || midi.lastPressTime > manualAtPress
     val manualNotes = remember(selected) { selected.toSet() }
     val notes = if (!useMidi) manualNotes else if (hold) midi.latched else midi.held
     val matches = remember(notes) { identifyChords(notes) }
@@ -237,7 +235,7 @@ internal fun ChordsScreen() {
                 onToggle = { key ->
                     val tapped = if (useMidi) emptySet() else manualNotes
                     selected = (if (key in tapped) tapped - key else tapped + key).sorted().toIntArray()
-                    useMidi = false
+                    manualAtPress = midi.lastPressTime
                     midi.clearLatch()
                 },
                 keys = chordKeyboardRange(notes),

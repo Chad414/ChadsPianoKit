@@ -1,0 +1,73 @@
+package com.chad.pianokit
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Test
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZoneOffset
+
+class PracticeLogTest {
+    private val start = Instant.parse("2026-01-05T12:00:00Z")
+    private val utc = ZoneOffset.UTC
+    private val monday = LocalDate.parse("2026-01-05")
+
+    @Test
+    fun timesOnlyIntervalsWithinSessionAndCountsPresses() {
+        val log = PracticeLog()
+        log.record(start, true, utc)
+        log.record(start.plusSeconds(30), false, utc)
+        assertFalse(log.record(start.plusSeconds(61), false, utc))
+        log.record(start.plusSeconds(65), true, utc)
+        log.record(start.plusSeconds(70), true, utc)
+        assertEquals(PracticeDay(35_000, 3), log.summary(monday).today)
+        assertEquals(PracticeSession(start.plusSeconds(65), 5_000), log.lastSession)
+    }
+
+    @Test
+    fun splitsTimeAndCountsPressOnTheirLocalDatesAcrossMidnight() {
+        val zone = ZoneId.of("America/New_York")
+        val log = PracticeLog()
+        val beforeMidnight = Instant.parse("2026-01-05T04:59:55Z")
+        log.record(beforeMidnight, true, zone)
+        log.record(beforeMidnight.plusSeconds(12), true, zone)
+        assertEquals(PracticeDay(5_000, 1), log.summary(monday.minusDays(1)).today)
+        val summary = log.summary(monday)
+        assertEquals(PracticeDay(7_000, 1), summary.today)
+        assertEquals(7_000, summary.weekMillis)
+        assertEquals(7, summary.week.size)
+        assertEquals(PracticeSession(beforeMidnight, 12_000), log.lastSession)
+    }
+
+    @Test
+    fun streakAllowsTodayToBeUnfinishedButDoesNotSkipEarlierDays() {
+        val log = PracticeLog(
+            mapOf(
+                monday.minusDays(3) to PracticeDay(60_000),
+                monday.minusDays(2) to PracticeDay(60_000),
+                monday.minusDays(1) to PracticeDay(61_000),
+                monday to PracticeDay(59_999),
+            ),
+        )
+        assertEquals(3, log.summary(monday).streak)
+        assertEquals(0, log.summary(monday.plusDays(1)).streak)
+        log.record(start, true, utc)
+        log.record(start.plusSeconds(1), false, utc)
+        assertEquals(4, log.summary(monday).streak)
+    }
+
+    @Test
+    fun reopeningPreservesTotalsButDoesNotBridgeTheGap() {
+        val first = PracticeLog()
+        first.record(start, true, utc)
+        first.record(start.plusSeconds(5), false, utc)
+        val reopened = PracticeLog(first.dayTotals(), first.lastSession)
+        assertEquals(first.summary(monday), reopened.summary(monday))
+        reopened.record(start.plusSeconds(10), true, utc)
+        reopened.endSession()
+        assertFalse(reopened.record(start.plusSeconds(11), false, utc))
+        assertEquals(PracticeDay(5_000, 2), reopened.summary(monday).today)
+        assertEquals(PracticeSession(start.plusSeconds(10), 0), reopened.lastSession)
+    }
+}

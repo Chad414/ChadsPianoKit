@@ -1,5 +1,6 @@
 package com.chad.pianokit
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -7,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -22,6 +24,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -44,6 +48,32 @@ internal fun Keyboard(
     keys: IntRange = defaultKeyboardRange,
     inputEnabled: Boolean = true,
 ) = PianoDiagram(keys, false, highlighted, name, isRoot, onToggle, inputEnabled)
+
+@Composable
+internal fun LiveKeyboard(notes: Set<Int>) {
+    val (blackKeys, whiteKeys) = remember { (21..108).partition { pitchClass(it) in blackPitches } }
+    Canvas(Modifier.fillMaxWidth().height(100.dp).background(Ink, RoundedCornerShape(8.dp)).padding(4.dp)) {
+        val whiteWidth = size.width / whiteKeys.size
+        val blackWidth = whiteWidth * 0.65f
+        val gap = 1.dp.toPx().coerceAtMost(whiteWidth * 0.2f)
+        whiteKeys.forEachIndexed { index, midi ->
+            drawRect(
+                color = if (midi in notes) Blue else CardPaper,
+                topLeft = Offset(index * whiteWidth + gap / 2, 0f),
+                size = Size(whiteWidth - gap, size.height),
+            )
+        }
+        blackKeys.forEach { midi ->
+            val center = whiteWidth * whiteKeys.count { it < midi }
+            drawRect(Ink, Offset(center - blackWidth / 2, 0f), Size(blackWidth, size.height * 0.62f))
+            drawRect(
+                color = if (midi in notes) Blue else Color(0xFF34393F),
+                topLeft = Offset(center - blackWidth / 2 + gap / 2, 0f),
+                size = Size(blackWidth - gap, size.height * 0.62f - gap / 2),
+            )
+        }
+    }
+}
 
 @Composable
 internal fun TriadKeyboard(triad: ScaleTriad) {

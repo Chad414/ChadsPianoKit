@@ -32,6 +32,14 @@ class MidiNotesTest {
         assertEquals(listOf(setOf(60), setOf(60), setOf(60), emptySet()), changes.map { it.first })
     }
 
+    @Test fun practiceActivityCountsRepeatedPressesAndIgnoresNonNoteMessages() {
+        val activity = mutableListOf<Boolean>()
+        val notes = MidiNotes(onNote = { activity.add(it) }) { _, _ -> }
+        notes.receive(listOf(0x90, 60, 50, 60, 52, 60, 0, 60, 0, 64, 50, 0xB0, 123, 0, 0xF8)
+            .map(Int::toByte).toByteArray())
+        assertEquals(listOf(true, true, false, true), activity)
+    }
+
     @Test fun holdLatchesThroughReleaseAndReplacesOnNextPress() {
         val voicing = MidiVoicing()
         voicing.update(setOf(60, 64, 67), press = true)
