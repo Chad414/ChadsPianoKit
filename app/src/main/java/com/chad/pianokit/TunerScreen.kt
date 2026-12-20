@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -35,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
@@ -94,7 +96,7 @@ internal fun TunerScreen() {
                     note.cents < 0 -> "FLAT"
                     else -> "SHARP"
                 }
-                Text(status, color = Blue, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 1.5.sp)
+                Text(status, color = BlueInk, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 1.5.sp)
                 Text(note?.name ?: "—", style = MaterialTheme.typography.headlineLarge)
                 Text(
                     if (detectedHz == null || note == null) "— Hz  ·  — cents"
@@ -119,16 +121,23 @@ internal fun TunerScreen() {
             }
             if (denied) {
                 Text("Microphone access is needed to detect notes. Allow it in Settings if Android no longer prompts you.", color = Muted)
-                OutlinedButton(onClick = {
-                    context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
-                }) { Text("Open app settings") }
+                OutlinedButton(
+                    onClick = {
+                        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+                    },
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = BlueInk),
+                ) { Text("Open app settings") }
             }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
         Panel(Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Concert pitch · A4 = ${reference.toInt()} Hz", style = MaterialTheme.typography.titleLarge)
-                OutlinedButton(onClick = { reference = 440.0 }, enabled = reference != 440.0) { Text("Reset") }
+                OutlinedButton(
+                    onClick = { reference = 440.0 },
+                    enabled = reference != 440.0,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = BlueInk),
+                ) { Text("Reset") }
             }
             Slider(
                 value = reference.toFloat(), onValueChange = { reference = it.roundToInt().toDouble() },
@@ -142,6 +151,7 @@ internal fun TunerScreen() {
 
 @Composable
 private fun CentsMeter(cents: Double?, fading: Boolean) {
+    val meterBlue = Color(0xFF348AC3)
     val position by animateFloatAsState((cents ?: 0.0).toFloat(), tween(110), label = "Tuner needle")
     val opacity by animateFloatAsState(
         when {
@@ -161,18 +171,18 @@ private fun CentsMeter(cents: Double?, fading: Boolean) {
             val x = margin + width * index / 10
             val major = index % 5 == 0
             val top = center - if (major) 12.dp.toPx() else 6.dp.toPx()
-            drawLine(if (index == 5) Blue else Muted, Offset(x, top), Offset(x, center + 5.dp.toPx()), 1.dp.toPx())
+            drawLine(if (index == 5) meterBlue else Muted, Offset(x, top), Offset(x, center + 5.dp.toPx()), 1.dp.toPx())
         }
         if (opacity > 0f) {
             val x = margin + width * ((position.coerceIn(-50f, 50f) + 50f) / 100f)
-            val color = (if (cents != null && abs(cents) <= 3) Blue else Ink).copy(alpha = opacity)
+            val color = meterBlue.copy(alpha = opacity)
             drawLine(color, Offset(x, 6.dp.toPx()), Offset(x, center + 8.dp.toPx()), 3.dp.toPx(), StrokeCap.Round)
             drawCircle(color, 4.dp.toPx(), Offset(x, 6.dp.toPx()))
         }
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text("−50 · Flat", color = Muted)
-        Text("0", color = Blue)
+        Text("0", color = BlueInk)
         Text("Sharp · +50", color = Muted)
     }
 }

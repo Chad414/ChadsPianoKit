@@ -104,12 +104,12 @@ private fun PianoKey(
 ) {
     val background = when {
         root -> Blue
-        active && black -> Color(0xFF326F9C)
+        active && black -> Color(0xFFA3D5F9)
         active -> LightBlue
-        black -> Color(0xFF303C49)
+        black -> Color(0xFF34393F)
         else -> CardPaper
     }
-    val foreground = if (root || black) Color.White else Ink
+    val foreground = if (black && !root && !active) Color.White else Ink
     val radius = if (compact) 4.dp else 6.dp
     val shape = RoundedCornerShape(bottomStart = radius, bottomEnd = radius)
     val input = if (toggle == null) Modifier else Modifier.toggleable(active, enabled = inputEnabled, role = Role.Checkbox) { toggle(midi) }
@@ -141,7 +141,7 @@ private fun PianoKey(
                     if (compact) 23.dp else 29.dp)
             }
             if (!compact && !black && pitchClass(midi) == 0) {
-                KeyLabel("C${octave(midi)}", foreground.copy(alpha = 0.8f), 9.sp, false, 20.dp)
+                KeyLabel("C${octave(midi)}", if (root) foreground else foreground.copy(alpha = 0.8f), 9.sp, false, 20.dp)
             }
         }
     }

@@ -48,16 +48,17 @@ import androidx.compose.ui.unit.sp
 
 internal val Ink = Color(0xFF222B35)
 internal val Muted = Color(0xFF526170)
-internal val Blue = Color(0xFF245E88)
-internal val LightBlue = Color(0xFFCEE7F8)
+internal val Blue = Color(0xFF55ADEA)
+internal val LightBlue = Color(0xFFD6ECFB)
+internal val BlueInk = Color(0xFF276B9B)
 internal val Paper = Color(0xFFF7F5EF)
 internal val CardPaper = Color(0xFFFFFDF8)
 internal val Line = Color(0xFFDDDCD1)
 
 private val Colors = lightColorScheme(
-    primary = Blue, onPrimary = Color.White,
+    primary = Blue, onPrimary = Ink,
     primaryContainer = LightBlue, onPrimaryContainer = Ink,
-    secondaryContainer = Color(0xFFDEEDF8), onSecondaryContainer = Ink,
+    secondaryContainer = Color(0xFFC6E7FC), onSecondaryContainer = Ink,
     surface = CardPaper, onSurface = Ink, onSurfaceVariant = Muted,
     background = Paper, onBackground = Ink, outline = Color(0xFF748495), outlineVariant = Line,
 )
@@ -98,7 +99,7 @@ private fun PianoKit() {
                         Modifier.padding(top = 16.dp, bottom = 14.dp).size(42.dp)
                             .background(Blue, RoundedCornerShape(12.dp)),
                         contentAlignment = Alignment.Center,
-                    ) { Text("♫", color = Color.White, fontSize = 23.sp) }
+                    ) { Text("♫", color = Ink, fontSize = 23.sp) }
                     Tab.entries.forEachIndexed { i, tab ->
                         NavigationRailItem(
                             selected = active == i, onClick = { active = i },
@@ -154,7 +155,7 @@ internal fun Page(section: String, title: String, subtitle: String, content: @Co
         verticalArrangement = Arrangement.spacedBy(15.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(section, color = Blue, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 1.6.sp)
+            Text(section, color = BlueInk, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 1.6.sp)
             Text(title, style = MaterialTheme.typography.headlineLarge, color = Ink)
             Text(subtitle, color = Muted, style = MaterialTheme.typography.bodyLarge)
         }

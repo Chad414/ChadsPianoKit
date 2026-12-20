@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -60,7 +61,10 @@ internal fun ScalesScreen() {
             val types: @Composable () -> Unit = {
                 Column {
                     Text("Scale type", style = MaterialTheme.typography.labelLarge, color = Muted)
-                    OutlinedButton(onClick = { expanded = true }) { Text("${type.label}  ▾") }
+                    OutlinedButton(
+                        onClick = { expanded = true },
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = BlueInk),
+                    ) { Text("${type.label}  ▾") }
                     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                         ScaleType.entries.forEachIndexed { index, scaleType ->
                             DropdownMenuItem(text = { Text(scaleType.label) }, onClick = {
@@ -116,7 +120,7 @@ internal fun ScalesScreen() {
             ScaleTriadGrid(triads)
         } else {
             Panel(Modifier.fillMaxWidth()) {
-                Text(scale.notes.values.joinToString("   ·   "), color = Blue, fontWeight = FontWeight.Bold)
+                Text(scale.notes.values.joinToString("   ·   "), color = BlueInk, fontWeight = FontWeight.Bold)
                 Keyboard(
                     highlighted = { pitchClass(it) in scale.notes },
                     name = { scale.notes[pitchClass(it)] ?: chromaticNames[pitchClass(it)] },
@@ -183,7 +187,7 @@ private fun ScaleTriadGrid(triads: List<ScaleTriad>) {
                                 ) {
                                     Text(
                                         triad.numeral, Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                        style = MaterialTheme.typography.labelLarge, color = Blue,
+                                        style = MaterialTheme.typography.labelLarge, color = BlueInk,
                                     )
                                 }
                                 Text(triad.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -252,7 +256,7 @@ internal fun ChordsScreen() {
                 matches.forEachIndexed { index, match ->
                     if (index > 0) HorizontalDivider(color = Line)
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(match.name, style = MaterialTheme.typography.headlineSmall, color = Blue)
+                        Text(match.name, style = MaterialTheme.typography.headlineSmall, color = BlueInk)
                         Text(match.position, style = MaterialTheme.typography.bodyMedium)
                         Text(match.symbol, style = MaterialTheme.typography.labelMedium, color = Muted)
                     }
