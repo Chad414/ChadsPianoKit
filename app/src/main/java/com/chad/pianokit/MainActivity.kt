@@ -19,11 +19,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -47,6 +49,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -83,11 +86,11 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Tab(val label: String, val icon: String) {
-    Scales("Scales / Keys", "♬"),
-    Chords("Chords", "♯"),
-    Reference("Cheat Sheet", "♫"),
-    Tuner("Tuner", "◉"),
+private enum class Tab(val label: String, val icon: Int) {
+    Scales("Scales / Keys", R.drawable.ic_tab_scales),
+    Chords("Chords", R.drawable.ic_tab_chords),
+    Reference("Cheat Sheet", R.drawable.ic_tab_reference),
+    Tuner("Tuner", R.drawable.ic_tab_tuner),
 }
 
 @Composable
@@ -98,7 +101,11 @@ private fun PianoKit() {
         val rail = maxWidth >= 690.dp
         Row(Modifier.fillMaxSize()) {
             if (rail) {
-                NavigationRail(containerColor = CardPaper, contentColor = Ink) {
+                NavigationRail(
+                    modifier = Modifier.width(108.dp),
+                    containerColor = CardPaper,
+                    contentColor = Ink,
+                ) {
                     Box(
                         Modifier.padding(top = 16.dp, bottom = 14.dp).size(42.dp)
                             .clip(RoundedCornerShape(12.dp)).background(Blue),
@@ -113,7 +120,15 @@ private fun PianoKit() {
                     Tab.entries.forEachIndexed { i, tab ->
                         NavigationRailItem(
                             selected = active == i, onClick = { active = i },
-                            icon = { TabIcon(tab) }, label = { Text(tab.label, fontSize = 11.sp) },
+                            icon = { TabIcon(tab) },
+                            label = {
+                                Text(
+                                    tab.label,
+                                    modifier = Modifier.padding(horizontal = 8.dp),
+                                    fontSize = 11.sp,
+                                    textAlign = TextAlign.Center,
+                                )
+                            },
                         )
                     }
                 }
@@ -155,7 +170,11 @@ private fun PianoKit() {
 
 @Composable
 private fun TabIcon(tab: Tab) {
-    Text(tab.icon, fontSize = 22.sp, lineHeight = 24.sp)
+    Icon(
+        painter = painterResource(tab.icon),
+        contentDescription = null,
+        modifier = Modifier.size(24.dp),
+    )
 }
 
 @Composable
