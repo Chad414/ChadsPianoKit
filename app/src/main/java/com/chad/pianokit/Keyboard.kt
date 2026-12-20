@@ -14,8 +14,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -24,8 +26,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -99,10 +103,10 @@ private fun PianoKey(
     inputEnabled: Boolean,
 ) {
     val background = when {
-        root -> Green
-        active && black -> Color(0xFF357B5C)
-        active -> Color(0xFFCEE8D9)
-        black -> Color(0xFF303932)
+        root -> Blue
+        active && black -> Color(0xFF326F9C)
+        active -> LightBlue
+        black -> Color(0xFF303C49)
         else -> CardPaper
     }
     val foreground = if (root || black) Color.White else Ink
@@ -123,15 +127,35 @@ private fun PianoKey(
             .then(input),
         contentAlignment = Alignment.BottomCenter,
     ) {
-        Column(Modifier.padding(bottom = if (compact) 4.dp else if (black) 9.dp else 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (root) Text("●", color = foreground, fontSize = if (compact) 7.sp else 9.sp)
+        if (root) {
+            Box(
+                Modifier.align(Alignment.TopCenter)
+                    .padding(top = if (!compact) height * 0.52f else if (black) 8.dp else 30.dp)
+                    .size(if (compact) 3.dp else 5.dp)
+                    .background(foreground, CircleShape),
+            )
+        }
+        Column(Modifier.padding(bottom = if (compact) 3.dp else if (black) 9.dp else 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             if (!compact || active) {
-                Text(name, color = foreground, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                    fontSize = if (black) 10.sp else if (compact) 11.sp else 13.sp, maxLines = 1, softWrap = false)
+                KeyLabel(name, foreground, if (black) 10.sp else if (compact) 11.sp else 13.sp, active,
+                    if (compact) 23.dp else 29.dp)
             }
             if (!compact && !black && pitchClass(midi) == 0) {
-                Text("C${octave(midi)}", color = foreground.copy(alpha = 0.72f), fontSize = 9.sp)
+                KeyLabel("C${octave(midi)}", foreground.copy(alpha = 0.8f), 9.sp, false, 20.dp)
             }
         }
+    }
+}
+
+@Composable
+private fun KeyLabel(name: String, color: Color, maxSize: TextUnit, bold: Boolean, height: Dp) {
+    Box(Modifier.height(height), contentAlignment = Alignment.BottomCenter) {
+        BasicText(
+            name,
+            style = TextStyle(color = color, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal),
+            maxLines = 1,
+            softWrap = false,
+            autoSize = TextAutoSize.StepBased(minFontSize = 4.sp, maxFontSize = maxSize, stepSize = 0.5.sp),
+        )
     }
 }

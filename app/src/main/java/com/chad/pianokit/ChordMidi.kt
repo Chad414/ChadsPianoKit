@@ -1,13 +1,5 @@
 package com.chad.pianokit
 
-import android.annotation.SuppressLint
-import android.bluetooth.BluetoothDevice
-import android.bluetooth.BluetoothManager
-import android.bluetooth.le.BluetoothLeScanner
-import android.bluetooth.le.ScanCallback
-import android.bluetooth.le.ScanFilter
-import android.bluetooth.le.ScanResult
-import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.media.midi.MidiDevice
 import android.media.midi.MidiDeviceInfo
@@ -17,17 +9,14 @@ import android.media.midi.MidiReceiver
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.os.ParcelUuid
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.io.Closeable
 import java.io.IOException
 
-@SuppressLint("MissingPermission")
 internal class ChordMidi(context: Context, private val onPress: () -> Unit) : Closeable {
     private val manager = context.getSystemService(MidiManager::class.java)
-    private val bluetooth = context.getSystemService(BluetoothManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
     private val devices = mutableMapOf<Int, Connection>()
     private val pending = mutableMapOf<Int, Any>()
@@ -39,14 +28,6 @@ internal class ChordMidi(context: Context, private val onPress: () -> Unit) : Cl
     var latched by mutableStateOf(emptySet<Int>())
         private set
     var deviceNames by mutableStateOf(emptyList<String>())
-        private set
-    var bluetoothMessage by mutableStateOf<String?>(null)
-        private set
-    var scanning by mutableStateOf(false)
-        private set
-    var connecting by mutableStateOf(false)
-        private set
-    var found by mutableStateOf(emptyList<BluetoothMidiDevice>())
         private set
 
     val supported: Boolean get() = manager != null
@@ -61,7 +42,6 @@ internal class ChordMidi(context: Context, private val onPress: () -> Unit) : Cl
             deviceNames = devices.values.map { it.name }
             updateVoicing(press = false)
             if (devices.isEmpty()) clearLatch()
-            if (info.type == MidiDeviceInfo.TYPE_BLUETOOTH) bluetoothMessage = "Bluetooth MIDI disconnected."
         }
     }
 
@@ -155,111 +135,9 @@ internal class ChordMidi(context: Context, private val onPress: () -> Unit) : Cl
         latched = voicing.selection(hold = true)
     }
 
-    data class BluetoothMidiDevice(val device: BluetoothDevice, val name: String)
-
-    private var scanner: BluetoothLeScanner? = null
-    private var scanCallback: ScanCallback? = null
-    private val scanTimeout = Runnable {
-        stopScan()
-        if (found.isEmpty()) bluetoothMessage = "No Bluetooth MIDI devices found. Check that your instrument is discoverable."
-    }
-    private var bluetoothAttempt: Any? = null
-
-    fun scanBluetooth() {
-        if (!active || scanning || connecting) return
-        val leScanner = try {
-            bluetooth?.adapter?.bluetoothLeScanner
-        } catch (_: SecurityException) {
-            bluetoothMessage = "Bluetooth permission is required."
-            return
-        }
-        if (leScanner == null) {
-            bluetoothMessage = "Turn on Bluetooth to scan for MIDI devices."
-            return
-        }
-        found = emptyList()
-        bluetoothMessage = null
-        val callback = object : ScanCallback() {
-            override fun onScanResult(callbackType: Int, result: ScanResult) {
-                handler.post {
-                    if (scanCallback !== this) return@post
-                    val device = result.device
-                    if (found.none { it.device == device }) {
-                        val name = result.scanRecord?.deviceName ?: runCatching { device.name }.getOrNull()
-                        found = found + BluetoothMidiDevice(device, name ?: device.address)
-                    }
-                }
-            }
-
-            override fun onScanFailed(errorCode: Int) {
-                handler.post {
-                    if (scanCallback !== this) return@post
-                    stopScan()
-                    bluetoothMessage = "Bluetooth MIDI scan failed. Try again."
-                }
-            }
-        }
-        scanner = leScanner
-        scanCallback = callback
-        scanning = true
-        try {
-            val filter = ScanFilter.Builder()
-                .setServiceUuid(ParcelUuid.fromString("03B80E5A-EDE8-4B33-A751-6CE34EC4C700"))
-                .build()
-            leScanner.startScan(listOf(filter), ScanSettings.Builder().build(), callback)
-            handler.postDelayed(scanTimeout, 10_000)
-        } catch (_: SecurityException) {
-            stopScan()
-            bluetoothMessage = "Bluetooth permission is required."
-        } catch (_: IllegalStateException) {
-            stopScan()
-            bluetoothMessage = "Turn on Bluetooth to scan for MIDI devices."
-        }
-    }
-
-    fun stopScan() {
-        handler.removeCallbacks(scanTimeout)
-        scanCallback?.let { callback -> runCatching { scanner?.stopScan(callback) } }
-        scanCallback = null
-        scanner = null
-        scanning = false
-    }
-
-    fun connectBluetooth(candidate: BluetoothMidiDevice) {
-        val midi = manager ?: return
-        if (!active || connecting) return
-        found = emptyList()
-        stopScan()
-        bluetoothMessage = null
-        connecting = true
-        val attempt = Any()
-        bluetoothAttempt = attempt
-        try {
-            midi.openBluetoothDevice(candidate.device, { device ->
-                if (!active || bluetoothAttempt !== attempt) {
-                    device?.closeQuietly()
-                } else {
-                    bluetoothAttempt = null
-                    connecting = false
-                    if (device == null || !attach(device)) {
-                        bluetoothMessage = "Could not connect to ${candidate.name}."
-                    }
-                }
-            }, handler)
-        } catch (_: SecurityException) {
-            bluetoothAttempt = null
-            connecting = false
-            bluetoothMessage = "Bluetooth permission is required."
-        }
-    }
-
     override fun close() {
         if (!active) return
         active = false
-        stopScan()
-        found = emptyList()
-        bluetoothAttempt = null
-        connecting = false
         manager?.unregisterDeviceCallback(deviceCallback)
         pending.clear()
         devices.values.forEach(Connection::close)

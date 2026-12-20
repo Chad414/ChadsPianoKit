@@ -85,7 +85,7 @@ private fun StaffCard() {
         ReferenceEntry("Treble spaces", "F A C E · spells FACE")
         ReferenceEntry("Bass lines", "G B D F A · Good Boys Do Fine Always")
         ReferenceEntry("Bass spaces", "A C E G · All Cows Eat Grass")
-        Text("Read each staff from bottom to top. Dark noteheads sit on lines; green ones sit in spaces.", color = Muted, style = MaterialTheme.typography.bodySmall)
+        Text("Read each staff from bottom to top. Dark noteheads sit on lines; blue ones sit in spaces.", color = Muted, style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -117,13 +117,13 @@ private fun GrandStaff() {
         drawPath(brace, Ink, style = Stroke(1.5.dp.toPx()))
         drawClef("𝄞", clefFont, 36.dp.toPx(), left + step, treble + 3 * step, 0.61f)
         drawClef("𝄢", clefFont, 43.dp.toPx(), left + step, bass + step, 0.325f)
-        drawLine(Green, middle.copy(x = middle.x - step * 1.55f), middle.copy(x = middle.x + step * 1.55f), 1.3.dp.toPx())
+        drawLine(Blue, middle.copy(x = middle.x - step * 1.55f), middle.copy(x = middle.x + step * 1.55f), 1.3.dp.toPx())
         val noteCorner = Offset(middle.x - step * 0.7f, middle.y - step * 0.43f)
         val noteSize = Size(step * 1.4f, step * 0.86f)
         drawOval(CardPaper, noteCorner, noteSize)
-        drawOval(Green, noteCorner, noteSize, style = Stroke(1.9.dp.toPx()))
+        drawOval(Blue, noteCorner, noteSize, style = Stroke(1.9.dp.toPx()))
         val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Green.toArgb()
+            color = Blue.toArgb()
             textSize = 12.dp.toPx()
             typeface = Typeface.DEFAULT_BOLD
         }
@@ -145,7 +145,7 @@ private fun DrawScope.drawLabeledStaff(left: Float, right: Float, top: Float, st
     notes.forEachIndexed { index, note ->
         val x = firstNote + (right - step - firstNote) * index / (notes.length - 1)
         val y = top + step * (4 - index / 2f)
-        val color = if (index % 2 == 0) Ink else Green
+        val color = if (index % 2 == 0) Ink else Blue
         drawOval(color, Offset(x - step * 0.56f, y - step * 0.33f), Size(step * 1.12f, step * 0.66f))
         labelPaint.color = color.toArgb()
         drawContext.canvas.nativeCanvas.drawText(note.toString(), x, labelBaseline, labelPaint)
@@ -180,7 +180,7 @@ private fun RhythmCard() {
                     Text(rhythm.label, style = MaterialTheme.typography.labelMedium)
                     MusicSymbol(rhythm.note, "${rhythm.label} note")
                     MusicSymbol(rhythm.rest, "${rhythm.label} rest")
-                    Text(rhythm.beats, color = Green, fontWeight = FontWeight.Bold)
+                    Text(rhythm.beats, color = Blue, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -218,7 +218,7 @@ private fun SignatureCard() {
                                 x = radius * (sin(angle).toFloat() * factor),
                                 y = radius * (-cos(angle).toFloat() * factor),
                             ),
-                        ) { Text(label, color = if (outer) Ink else Green, fontWeight = FontWeight.SemiBold, fontSize = 12.sp) }
+                        ) { Text(label, color = if (outer) Ink else Blue, fontWeight = FontWeight.SemiBold, fontSize = 12.sp) }
                     }
                 }
                 Text("FIFTHS", Modifier.align(Alignment.Center), color = Muted, fontSize = 10.sp, letterSpacing = 1.3.sp)
@@ -284,7 +284,7 @@ private fun ReferenceEntry(name: String, description: String) {
 private fun MusicSymbol(symbol: String, label: String) {
     Text(
         symbol, Modifier.semantics { contentDescription = label },
-        fontFamily = MusicFont, color = Green, fontSize = 25.sp, lineHeight = 31.sp,
+        fontFamily = MusicFont, color = Blue, fontSize = 25.sp, lineHeight = 31.sp,
     )
 }
 

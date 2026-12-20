@@ -46,19 +46,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-internal val Ink = Color(0xFF202922)
-internal val Muted = Color(0xFF526257)
-internal val Green = Color(0xFF236047)
+internal val Ink = Color(0xFF222B35)
+internal val Muted = Color(0xFF526170)
+internal val Blue = Color(0xFF245E88)
+internal val LightBlue = Color(0xFFCEE7F8)
 internal val Paper = Color(0xFFF7F5EF)
 internal val CardPaper = Color(0xFFFFFDF8)
 internal val Line = Color(0xFFDDDCD1)
 
 private val Colors = lightColorScheme(
-    primary = Green, onPrimary = Color.White,
-    primaryContainer = Color(0xFFCEE8D9), onPrimaryContainer = Ink,
-    secondaryContainer = Color(0xFFDCE9DD), onSecondaryContainer = Ink,
+    primary = Blue, onPrimary = Color.White,
+    primaryContainer = LightBlue, onPrimaryContainer = Ink,
+    secondaryContainer = Color(0xFFDEEDF8), onSecondaryContainer = Ink,
     surface = CardPaper, onSurface = Ink, onSurfaceVariant = Muted,
-    background = Paper, onBackground = Ink, outline = Color(0xFF77867A), outlineVariant = Line,
+    background = Paper, onBackground = Ink, outline = Color(0xFF748495), outlineVariant = Line,
 )
 private val PianoTypography = Typography(
     headlineLarge = TextStyle(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Normal, fontSize = 39.sp, lineHeight = 44.sp),
@@ -95,7 +96,7 @@ private fun PianoKit() {
                 NavigationRail(containerColor = CardPaper, contentColor = Ink) {
                     Box(
                         Modifier.padding(top = 16.dp, bottom = 14.dp).size(42.dp)
-                            .background(Green, RoundedCornerShape(12.dp)),
+                            .background(Blue, RoundedCornerShape(12.dp)),
                         contentAlignment = Alignment.Center,
                     ) { Text("♫", color = Color.White, fontSize = 23.sp) }
                     Tab.entries.forEachIndexed { i, tab ->
@@ -153,7 +154,7 @@ internal fun Page(section: String, title: String, subtitle: String, content: @Co
         verticalArrangement = Arrangement.spacedBy(15.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(section, color = Green, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 1.6.sp)
+            Text(section, color = Blue, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 1.6.sp)
             Text(title, style = MaterialTheme.typography.headlineLarge, color = Ink)
             Text(subtitle, color = Muted, style = MaterialTheme.typography.bodyLarge)
         }

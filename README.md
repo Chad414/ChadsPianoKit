@@ -3,7 +3,7 @@
 An offline Android reference for the tablet on your piano. It supports Android 8.0 (API 26) and newer, in landscape or portrait.
 
 - **Scales & keys:** Choose a root and scale, then use the highlighted two-octave keyboard as a reference. For seven-note scales, switch to **Chords in key** to see the diatonic triads in scale order on individual keyboards. The displayed signature is shared with its parent diatonic key; chromatic alterations within a scale are written separately in its note names. Melodic minor uses the ascending form.
-- **Chord identifier:** Tap notes or play a USB MIDI keyboard. For Bluetooth LE MIDI, tap **Connect Bluetooth MIDI**, allow the requested permissions, and choose your instrument. MIDI follows the keys you hold; turn on **Hold** to keep the last voicing on screen until the next press. Each match shows a full chord name, its position or inversion based on the lowest selected key, and the short chord symbol. Unrecognized or incomplete voicings aren't guessed.
+- **Chord identifier:** Tap notes or play a USB MIDI keyboard. MIDI follows the keys you hold; turn on **Hold** to keep the last voicing on screen until the next press. Each match shows a full chord name, its position or inversion based on the lowest selected key, and the short chord symbol. Unrecognized or incomplete voicings aren't guessed.
 - **Cheat sheet:** Learn to read the grand staff, rhythms, key and time signatures, and common markings.
 - **Tuner:** Tap Start listening and grant microphone access, then play or hum one note at a time. Set the A4 reference to match your instrument. Audio is analyzed on-device in memory, not saved or sent anywhere.
 

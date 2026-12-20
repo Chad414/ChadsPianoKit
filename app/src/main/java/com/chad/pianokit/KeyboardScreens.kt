@@ -2,6 +2,7 @@ package com.chad.pianokit
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -32,6 +33,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
@@ -97,10 +99,10 @@ internal fun ScalesScreen() {
             if (maxWidth >= 820.dp) {
                 Row(
                     Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    heading()
+                    Box(Modifier.weight(1f)) { heading() }
                     ScaleViewPicker(showTriads) { showTriads = it }
                 }
             } else {
@@ -114,13 +116,13 @@ internal fun ScalesScreen() {
             ScaleTriadGrid(triads)
         } else {
             Panel(Modifier.fillMaxWidth()) {
-                Text(scale.notes.values.joinToString("   ·   "), color = Green, fontWeight = FontWeight.Bold)
+                Text(scale.notes.values.joinToString("   ·   "), color = Blue, fontWeight = FontWeight.Bold)
                 Keyboard(
                     highlighted = { pitchClass(it) in scale.notes },
                     name = { scale.notes[pitchClass(it)] ?: chromaticNames[pitchClass(it)] },
                     isRoot = { pitchClass(it) == root },
                 )
-                Text("● Root note  ·  Green keys are in the scale  ·  Scroll the keyboard if needed", color = Muted, style = MaterialTheme.typography.bodySmall)
+                Text("● Root note  ·  Blue keys are in the scale  ·  Scroll the keyboard if needed", color = Muted, style = MaterialTheme.typography.bodySmall)
             }
         }
         Panel(Modifier.fillMaxWidth()) {
@@ -136,7 +138,8 @@ internal fun ScalesScreen() {
 
 @Composable
 private fun ScaleViewPicker(showTriads: Boolean, onSelect: (Boolean) -> Unit) {
-    SingleChoiceSegmentedButtonRow(Modifier.width(260.dp)) {
+    val width = 260.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+    SingleChoiceSegmentedButtonRow(Modifier.width(width)) {
         SegmentedButton(
             selected = !showTriads,
             onClick = { onSelect(false) },
@@ -180,7 +183,7 @@ private fun ScaleTriadGrid(triads: List<ScaleTriad>) {
                                 ) {
                                     Text(
                                         triad.numeral, Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                        style = MaterialTheme.typography.labelLarge, color = Green,
+                                        style = MaterialTheme.typography.labelLarge, color = Blue,
                                     )
                                 }
                                 Text(triad.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -249,7 +252,7 @@ internal fun ChordsScreen() {
                 matches.forEachIndexed { index, match ->
                     if (index > 0) HorizontalDivider(color = Line)
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(match.name, style = MaterialTheme.typography.headlineSmall, color = Green)
+                        Text(match.name, style = MaterialTheme.typography.headlineSmall, color = Blue)
                         Text(match.position, style = MaterialTheme.typography.bodyMedium)
                         Text(match.symbol, style = MaterialTheme.typography.labelMedium, color = Muted)
                     }

@@ -10,6 +10,8 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -27,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,7 +60,8 @@ internal fun TunerScreen() {
     var requested by remember { mutableStateOf(false) }
     var denied by rememberSaveable { mutableStateOf(false) }
     var reference by rememberSaveable { mutableDoubleStateOf(440.0) }
-    var frequency by remember { mutableStateOf<Double?>(null) }
+    val currentReference by rememberUpdatedState(reference)
+    var reading by remember { mutableStateOf<PitchReading?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         denied = !granted
@@ -66,7 +70,7 @@ internal fun TunerScreen() {
     LaunchedEffect(requested, lifecycle) {
         if (requested) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             try {
-                capturePitch { frequency = it }
+                capturePitch(reference = { currentReference }) { reading = it }
             } catch (_: SecurityException) {
                 denied = true
                 requested = false
@@ -74,12 +78,12 @@ internal fun TunerScreen() {
                 error = "The microphone is unavailable. Check whether another app is using it and try again."
                 requested = false
             } finally {
-                frequency = null
+                reading = null
             }
         }
     }
-    val detectedHz = frequency
-    val note = detectedHz?.let { tunedNote(it, reference) }
+    val detectedHz = reading?.frequency
+    val note = reading?.let { if (it.reference == reference) it.note else tunedNote(it.frequency, reference) }
     Page("04 / CHECK YOUR PITCH", "Tuner", "Play or hum one sustained note. The meter shows how far it is from the closest note.") {
         Panel(Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -90,21 +94,21 @@ internal fun TunerScreen() {
                     note.cents < 0 -> "FLAT"
                     else -> "SHARP"
                 }
-                Text(status, color = Green, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 1.5.sp)
+                Text(status, color = Blue, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 1.5.sp)
                 Text(note?.name ?: "—", style = MaterialTheme.typography.headlineLarge)
                 Text(
                     if (detectedHz == null || note == null) "— Hz  ·  — cents"
-                    else String.format(Locale.getDefault(), "%.1f Hz  ·  %+.1f cents", detectedHz, note.cents),
+                    else String.format(Locale.getDefault(), "%.1f Hz  ·  %+.0f cents", detectedHz, note.cents),
                     color = Muted,
                 )
             }
-            CentsMeter(note?.cents)
+            CentsMeter(note?.cents, reading?.fading == true)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                 Button(onClick = {
                     error = null
                     if (requested) {
                         requested = false
-                        frequency = null
+                        reading = null
                     } else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                         denied = false
                         requested = true
@@ -137,7 +141,17 @@ internal fun TunerScreen() {
 }
 
 @Composable
-private fun CentsMeter(cents: Double?) {
+private fun CentsMeter(cents: Double?, fading: Boolean) {
+    val position by animateFloatAsState((cents ?: 0.0).toFloat(), tween(110), label = "Tuner needle")
+    val opacity by animateFloatAsState(
+        when {
+            cents == null -> 0f
+            fading -> 0.3f
+            else -> 1f
+        },
+        tween(170),
+        label = "Tuner needle opacity",
+    )
     Canvas(Modifier.fillMaxWidth().height(46.dp)) {
         val margin = 16.dp.toPx()
         val width = size.width - 2 * margin
@@ -147,25 +161,29 @@ private fun CentsMeter(cents: Double?) {
             val x = margin + width * index / 10
             val major = index % 5 == 0
             val top = center - if (major) 12.dp.toPx() else 6.dp.toPx()
-            drawLine(if (index == 5) Green else Muted, Offset(x, top), Offset(x, center + 5.dp.toPx()), 1.dp.toPx())
+            drawLine(if (index == 5) Blue else Muted, Offset(x, top), Offset(x, center + 5.dp.toPx()), 1.dp.toPx())
         }
-        if (cents != null) {
-            val x = margin + width * ((cents.coerceIn(-50.0, 50.0) + 50) / 100).toFloat()
-            val color = if (abs(cents) <= 3) Green else Ink
+        if (opacity > 0f) {
+            val x = margin + width * ((position.coerceIn(-50f, 50f) + 50f) / 100f)
+            val color = (if (cents != null && abs(cents) <= 3) Blue else Ink).copy(alpha = opacity)
             drawLine(color, Offset(x, 6.dp.toPx()), Offset(x, center + 8.dp.toPx()), 3.dp.toPx(), StrokeCap.Round)
             drawCircle(color, 4.dp.toPx(), Offset(x, 6.dp.toPx()))
         }
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text("−50 · Flat", color = Muted)
-        Text("0", color = Green)
+        Text("0", color = Blue)
         Text("Sharp · +50", color = Muted)
     }
 }
 
-private suspend fun capturePitch(onFrequency: (Double?) -> Unit) = withContext(Dispatchers.IO) {
+private suspend fun capturePitch(
+    reference: () -> Double,
+    onReading: (PitchReading?) -> Unit,
+) = withContext(Dispatchers.IO) {
     val rate = 48000
     val samples = ShortArray(8192)
+    val hopSize = 4096
     val format = AudioFormat.CHANNEL_IN_MONO
     val encoding = AudioFormat.ENCODING_PCM_16BIT
     val minBuffer = AudioRecord.getMinBufferSize(rate, format, encoding)
@@ -174,18 +192,25 @@ private suspend fun capturePitch(onFrequency: (Double?) -> Unit) = withContext(D
     try {
         check(record.state == AudioRecord.STATE_INITIALIZED)
         val detector = YinDetector(rate, samples.size)
+        val stabilizer = PitchStabilizer()
         record.startRecording()
         check(record.recordingState == AudioRecord.RECORDSTATE_RECORDING)
+        var offset = 0
+        var previous: PitchReading? = null
         while (currentCoroutineContext().isActive) {
-            var offset = 0
             while (offset < samples.size && currentCoroutineContext().isActive) {
                 val read = record.read(samples, offset, samples.size - offset, AudioRecord.READ_BLOCKING)
                 check(read > 0)
                 offset += read
             }
             if (offset == samples.size) {
-                val frequency = detector.frequency(samples)
-                withContext(Dispatchers.Main) { onFrequency(frequency) }
+                val reading = stabilizer.update(detector.frequency(samples), reference())
+                if (reading != previous) {
+                    previous = reading
+                    withContext(Dispatchers.Main) { onReading(reading) }
+                }
+                samples.copyInto(samples, startIndex = hopSize)
+                offset = samples.size - hopSize
             }
         }
     } finally {
