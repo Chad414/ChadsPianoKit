@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -39,7 +41,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -97,9 +101,15 @@ private fun PianoKit() {
                 NavigationRail(containerColor = CardPaper, contentColor = Ink) {
                     Box(
                         Modifier.padding(top = 16.dp, bottom = 14.dp).size(42.dp)
-                            .background(Blue, RoundedCornerShape(12.dp)),
+                            .clip(RoundedCornerShape(12.dp)).background(Blue),
                         contentAlignment = Alignment.Center,
-                    ) { Text("♫", color = Ink, fontSize = 23.sp) }
+                    ) {
+                        Image(
+                            painter = painterResource(R.drawable.ic_launcher_foreground),
+                            contentDescription = null,
+                            modifier = Modifier.requiredSize(42.dp * (108f / 72f)),
+                        )
+                    }
                     Tab.entries.forEachIndexed { i, tab ->
                         NavigationRailItem(
                             selected = active == i, onClick = { active = i },
