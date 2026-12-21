@@ -50,6 +50,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -164,14 +165,7 @@ private fun PianoKit(midi: PianoMidi, practice: PracticeStore) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                     holder.SaveableStateProvider(active) {
                         when (Tab.entries[active]) {
-                            Tab.Home -> HomeScreen(
-                                midi = midi,
-                                practice = practice,
-                                openScales = { active = Tab.Scales.ordinal },
-                                openChords = { active = Tab.Chords.ordinal },
-                                openTuner = { active = Tab.Tuner.ordinal },
-                                openReference = { active = Tab.Reference.ordinal },
-                            )
+                            Tab.Home -> HomeScreen(midi, practice)
                             Tab.Scales -> ScalesScreen(practice.scale, practice::selectScale)
                             Tab.Chords -> ChordsScreen(midi)
                             Tab.Reference -> CheatSheet()
@@ -219,13 +213,17 @@ internal fun Page(section: String, title: String, subtitle: String, content: @Co
 }
 
 @Composable
-internal fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+internal fun Panel(
+    modifier: Modifier = Modifier,
+    contentPadding: Dp = 16.dp,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Surface(
         modifier = modifier, shape = RoundedCornerShape(16.dp), color = CardPaper,
         border = androidx.compose.foundation.BorderStroke(1.dp, Line),
     ) {
         Column(
-            Modifier.padding(16.dp),
+            Modifier.padding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             content = content,
         )

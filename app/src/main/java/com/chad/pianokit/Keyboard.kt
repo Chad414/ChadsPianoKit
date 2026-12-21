@@ -50,9 +50,9 @@ internal fun Keyboard(
 ) = PianoDiagram(keys, false, highlighted, name, isRoot, onToggle, inputEnabled)
 
 @Composable
-internal fun LiveKeyboard(notes: Set<Int>) {
+internal fun LiveKeyboard(notes: Set<Int>, modifier: Modifier) {
     val (blackKeys, whiteKeys) = remember { (21..108).partition { pitchClass(it) in blackPitches } }
-    Canvas(Modifier.fillMaxWidth().height(100.dp).background(Ink, RoundedCornerShape(8.dp)).padding(4.dp)) {
+    Canvas(modifier.fillMaxWidth().background(Ink, RoundedCornerShape(8.dp)).padding(4.dp)) {
         val whiteWidth = size.width / whiteKeys.size
         val blackWidth = whiteWidth * 0.65f
         val gap = 1.dp.toPx().coerceAtMost(whiteWidth * 0.2f)
