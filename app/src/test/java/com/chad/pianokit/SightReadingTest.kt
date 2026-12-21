@@ -27,6 +27,38 @@ class SightReadingTest {
         assertEquals(listOf('B', 'E', 'A', 'D'), readingSignature(-4).map { it.first })
     }
 
+    @Test fun grandStaffGapCentersMiddleCLedgerLineFromEitherClef() {
+        val trebleBottom = readingStaffOffset(ReadingClef.Treble, 0, grand = true)
+        val bassTop = readingStaffOffset(ReadingClef.Bass, 8, grand = true)
+        assertEquals(8, bassTop - trebleBottom)
+        ReadingClef.entries.forEach { clef ->
+            val middleC = WrittenNote(28, clef)
+            val ledger = readingStaffOffset(clef, middleC.ledgers.single(), grand = true)
+            assertEquals((trebleBottom + bassTop) / 2, ledger)
+            assertEquals(ledger, readingStaffOffset(clef, middleC.position, grand = true))
+        }
+    }
+
+    @Test fun keySignatureAccidentalsUseConventionalPositionsInBothClefs() {
+        for (clef in ReadingClef.entries) {
+            for (fifths in -4..4) {
+                val octaves = when {
+                    clef == ReadingClef.Treble && fifths > 0 -> listOf(5, 5, 5, 5)
+                    clef == ReadingClef.Treble -> listOf(4, 5, 4, 5)
+                    fifths > 0 -> listOf(3, 3, 3, 3)
+                    else -> listOf(2, 3, 2, 3)
+                }
+                val signature = readingSignature(fifths)
+                val positions = readingSignaturePositions(clef, fifths)
+                assertEquals(signature.size, positions.size)
+                signature.forEachIndexed { index, (letter, accidental) ->
+                    val note = WrittenNote(clef.bottom + positions[index], clef, accidental)
+                    assertEquals("$clef, $fifths fifths", "$letter${accidental.symbol}${octaves[index]}", note.name(0))
+                }
+            }
+        }
+    }
+
     @Test fun exactPitchAndNoteNameHaveDifferentOctaveRules() {
         val card = ReadingCard(listOf(WrittenNote(28, ReadingClef.Treble, ReadingAccidental.Sharp)))
         assertEquals(ReadingGrade.Incorrect, gradePitches(card, setOf(73)))

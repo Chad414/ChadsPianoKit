@@ -16,6 +16,20 @@ internal fun readingSignature(fifths: Int): List<Pair<Char, ReadingAccidental>> 
     if (fifths >= 0) sharps.take(fifths).map { it to ReadingAccidental.Sharp }
     else flats.take(-fifths).map { it to ReadingAccidental.Flat }
 
+internal fun readingSignaturePositions(clef: ReadingClef, fifths: Int): List<Int> = when {
+    clef == ReadingClef.Treble && fifths > 0 -> listOf(8, 5, 9, 6)
+    clef == ReadingClef.Treble -> listOf(4, 7, 3, 6)
+    fifths > 0 -> listOf(6, 3, 7, 4)
+    else -> listOf(2, 5, 1, 4)
+}.take(kotlin.math.abs(fifths))
+
+internal fun readingStaffOffset(clef: ReadingClef, position: Int, grand: Boolean): Int {
+    if (!grand) return -position
+    val offset = ReadingClef.Treble.bottom - clef.bottom - position
+    // Stretch the four staff steps between the staves without changing either staff.
+    return offset + offset.coerceIn(0, 4)
+}
+
 internal data class WrittenNote(
     val degree: Int,
     val clef: ReadingClef,
