@@ -202,13 +202,3 @@ private fun WeeklyPractice(summary: PracticeSummary, modifier: Modifier) {
         }
     }
 }
-
-private fun practiceDuration(millis: Long): String {
-    val seconds = millis / 1_000
-    return when {
-        seconds >= 3_600 -> "${seconds / 3_600} hr ${seconds % 3_600 / 60} min"
-        seconds >= 60 -> "${seconds / 60} min ${seconds % 60} sec"
-        millis in 1..999 -> "<1 sec"
-        else -> "$seconds sec"
-    }
-}

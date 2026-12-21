@@ -18,6 +18,16 @@ internal data class PracticeSummary(
     val weekMillis: Long get() = week.sumOf { it.second.millis }
 }
 
+internal fun practiceDuration(millis: Long): String {
+    val seconds = millis / 1_000
+    return when {
+        seconds >= 3_600 -> "${seconds / 3_600} hr ${seconds % 3_600 / 60} min"
+        seconds >= 60 -> "${seconds / 60} min ${seconds % 60} sec"
+        millis in 1..999 -> "<1 sec"
+        else -> "$seconds sec"
+    }
+}
+
 internal class PracticeLog(
     initialDays: Map<LocalDate, PracticeDay> = emptyMap(),
     var lastSession: PracticeSession? = null,

@@ -17,7 +17,11 @@ import androidx.compose.runtime.setValue
 import java.io.Closeable
 import java.io.IOException
 
-internal class PianoMidi(context: Context, private val onNote: (Boolean) -> Unit) : Closeable {
+internal class PianoMidi(
+    context: Context,
+    private val onNote: (Boolean) -> Unit,
+    private val onDevicesChanged: () -> Unit,
+) : Closeable {
     private val manager = context.getSystemService(MidiManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
     private val devices = mutableMapOf<Int, Connection>()
@@ -52,12 +56,14 @@ internal class PianoMidi(context: Context, private val onNote: (Boolean) -> Unit
             deviceNames = devices.values.map { it.name }
             updateVoicing(press = false)
             if (devices.isEmpty()) clearLatch()
+            onDevicesChanged()
         }
     }
 
     @Suppress("DEPRECATION")
     fun start() {
         val midi = manager ?: return
+        if (active) return
         active = true
         if (Build.VERSION.SDK_INT >= 33) {
             val transport = MidiManager.TRANSPORT_MIDI_BYTE_STREAM
@@ -105,6 +111,7 @@ internal class PianoMidi(context: Context, private val onNote: (Boolean) -> Unit
         }
         devices[info.id] = connection
         deviceNames = devices.values.map { it.name }
+        onDevicesChanged()
         return true
     }
 

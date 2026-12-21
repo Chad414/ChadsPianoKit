@@ -1,9 +1,14 @@
 package com.chad.pianokit
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -41,6 +46,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,6 +59,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.launch
 
 internal val Ink = Color(0xFF222B35)
 internal val Muted = Color(0xFF526170)
@@ -76,30 +86,41 @@ private val PianoTypography = Typography(
 )
 
 class MainActivity : ComponentActivity() {
-    private lateinit var practice: PracticeStore
-    private lateinit var midi: PianoMidi
+    private val tracking get() = (application as PracticeApplication).tracking
+    private val requestNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        practice = PracticeStore(applicationContext)
-        midi = PianoMidi(applicationContext, practice::record)
         enableEdgeToEdge()
         setContent {
             MaterialTheme(colorScheme = Colors, typography = PianoTypography) {
-                PianoKit(midi, practice)
+                PianoKit(tracking.midi, tracking.practice)
+            }
+        }
+        if (Build.VERSION.SDK_INT >= 33) {
+            lifecycleScope.launch {
+                repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                    snapshotFlow { tracking.midi.deviceNames.isNotEmpty() }.collect { connected ->
+                        if (connected && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                            val prefs = getSharedPreferences("tracking_notification", Context.MODE_PRIVATE)
+                            if (!prefs.getBoolean("asked", false)) {
+                                prefs.edit().putBoolean("asked", true).apply()
+                                requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        }
+                    }
+                }
             }
         }
     }
 
     override fun onStart() {
         super.onStart()
-        practice.refresh()
-        midi.start()
+        tracking.activityStarted()
     }
 
     override fun onStop() {
-        midi.close()
-        practice.endSession()
+        tracking.activityStopped()
         super.onStop()
     }
 }
