@@ -91,11 +91,16 @@ internal fun ReadingStaff(card: ReadingCard, modifier: Modifier) {
         notes.forEach { note ->
             val x = centerX + if (note in shifted) step * if (up) 2.15f else -2.15f else 0f
             val noteY = noteY(note)
-            note.ledgers.forEach { line ->
+            val ledgers = note.ledgers
+            val ledgerHalfWidth = step * 2.4f
+            ledgers.forEach { line ->
                 val ledgerY = y(offset(note.clef, line))
-                drawLine(Ink, Offset(x - step * 1.7f, ledgerY), Offset(x + step * 1.7f, ledgerY), 1.2.dp.toPx())
+                drawLine(Ink, Offset(x - ledgerHalfWidth, ledgerY), Offset(x + ledgerHalfWidth, ledgerY), 1.5.dp.toPx())
             }
-            note.accidental?.let { drawAccidental(it, font, x - step * 2.65f, noteY, step) }
+            note.accidental?.let {
+                val spacing = if (ledgers.isEmpty()) step * 2.65f else ledgerHalfWidth + step * 1.25f
+                drawAccidental(it, font, x - spacing, noteY, step)
+            }
             rotate(-17f, Offset(x, noteY)) {
                 drawOval(Ink, Offset(x - step * 1.16f, noteY - step * 0.73f), Size(step * 2.32f, step * 1.46f))
             }

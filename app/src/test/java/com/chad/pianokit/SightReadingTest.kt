@@ -39,7 +39,26 @@ class SightReadingTest {
         }
     }
 
+    @Test fun ledgerLinesCountThroughTheLastLineAtOrBeforeTheNote() {
+        val treble = ReadingClef.Treble
+        val bass = ReadingClef.Bass
+        val trebleB3 = WrittenNote(27, treble)
+        val bassD4 = WrittenNote(29, bass)
+        assertEquals(listOf(-2), trebleB3.ledgers)
+        assertEquals(listOf(10), bassD4.ledgers)
+        assertEquals(listOf(4), trebleB3.ledgers.map { readingStaffOffset(treble, it, grand = true) })
+        assertEquals(listOf(4), bassD4.ledgers.map { readingStaffOffset(bass, it, grand = true) })
+        assertEquals(emptyList<Int>(), WrittenNote(27, bass).ledgers)
+        assertEquals(emptyList<Int>(), WrittenNote(29, treble).ledgers)
+
+        assertEquals(listOf(-2, -4), WrittenNote(25, treble).ledgers)
+        assertEquals(listOf(-2, -4, -6), WrittenNote(23, treble).ledgers)
+        assertEquals(listOf(10, 12), WrittenNote(43, treble).ledgers)
+        assertEquals(listOf(10, 12, 14), WrittenNote(44, treble).ledgers)
+    }
+
     @Test fun keySignatureAccidentalsUseConventionalPositionsInBothClefs() {
+        assertEquals("Bass E♭ is in the third space", 5, readingSignaturePositions(ReadingClef.Bass, -4)[1])
         for (clef in ReadingClef.entries) {
             for (fifths in -4..4) {
                 val octaves = when {
