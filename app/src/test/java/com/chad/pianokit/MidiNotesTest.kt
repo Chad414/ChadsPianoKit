@@ -33,11 +33,11 @@ class MidiNotesTest {
     }
 
     @Test fun practiceActivityCountsRepeatedPressesAndIgnoresNonNoteMessages() {
-        val activity = mutableListOf<Boolean>()
-        val notes = MidiNotes(onNote = { activity.add(it) }) { _, _ -> }
+        val activity = mutableListOf<Pair<Int, Boolean>>()
+        val notes = MidiNotes(onNote = { note, pressed -> activity.add(note to pressed) }) { _, _ -> }
         notes.receive(listOf(0x90, 60, 50, 60, 52, 60, 0, 60, 0, 64, 50, 0xB0, 123, 0, 0xF8)
             .map(Int::toByte).toByteArray())
-        assertEquals(listOf(true, true, false, true), activity)
+        assertEquals(listOf(60 to true, 60 to true, 60 to false, 64 to true), activity)
     }
 
     @Test fun holdLatchesThroughReleaseAndReplacesOnNextPress() {

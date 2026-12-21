@@ -152,7 +152,7 @@ private fun DrawScope.drawLabeledStaff(left: Float, right: Float, top: Float, st
     }
 }
 
-private fun DrawScope.drawClef(symbol: String, font: Typeface, glyphSize: Float, x: Float, staffLine: Float, anchor: Float) {
+internal fun DrawScope.drawClef(symbol: String, font: Typeface, glyphSize: Float, x: Float, staffLine: Float, anchor: Float) {
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = font
         textSize = glyphSize

@@ -108,6 +108,7 @@ private enum class Tab(val label: String, val icon: Int) {
     Home("Home", R.drawable.ic_tab_home),
     Scales("Scales / Keys", R.drawable.ic_tab_scales),
     Chords("Chords", R.drawable.ic_tab_chords),
+    SightReading("Sight-Reading", R.drawable.ic_tab_sight_reading),
     Reference("Cheat Sheet", R.drawable.ic_tab_reference),
     Tuner("Tuner", R.drawable.ic_tab_tuner),
 }
@@ -168,6 +169,7 @@ private fun PianoKit(midi: PianoMidi, practice: PracticeStore) {
                             Tab.Home -> HomeScreen(midi, practice)
                             Tab.Scales -> ScalesScreen(practice.scale, practice::selectScale)
                             Tab.Chords -> ChordsScreen(midi)
+                            Tab.SightReading -> SightReadingScreen(midi)
                             Tab.Reference -> CheatSheet()
                             Tab.Tuner -> TunerScreen()
                         }
@@ -216,10 +218,11 @@ internal fun Page(section: String, title: String, subtitle: String, content: @Co
 internal fun Panel(
     modifier: Modifier = Modifier,
     contentPadding: Dp = 16.dp,
+    containerColor: Color = CardPaper,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
-        modifier = modifier, shape = RoundedCornerShape(16.dp), color = CardPaper,
+        modifier = modifier, shape = RoundedCornerShape(16.dp), color = containerColor,
         border = androidx.compose.foundation.BorderStroke(1.dp, Line),
     ) {
         Column(

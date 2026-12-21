@@ -89,6 +89,19 @@ internal fun TriadKeyboard(triad: ScaleTriad) {
 }
 
 @Composable
+internal fun ReadingKeyboard(keys: IntRange, highlighted: Set<Int>, enabled: Boolean, onTap: (Int) -> Unit) =
+    PianoDiagram(
+        keys = keys,
+        compact = true,
+        highlighted = { it in highlighted },
+        name = { chromaticNames[pitchClass(it)] },
+        isRoot = { false },
+        onToggle = onTap,
+        inputEnabled = enabled,
+        reading = true,
+    )
+
+@Composable
 private fun PianoDiagram(
     keys: IntRange,
     compact: Boolean,
@@ -97,6 +110,7 @@ private fun PianoDiagram(
     isRoot: (Int) -> Boolean,
     onToggle: ((Int) -> Unit)? = null,
     inputEnabled: Boolean = true,
+    reading: Boolean = false,
 ) {
     val (blackKeys, whiteKeys) = remember(keys) { keys.partition { pitchClass(it) in blackPitches } }
     val whiteHeight = if (compact) 69.dp else 164.dp
@@ -112,13 +126,13 @@ private fun PianoDiagram(
             Box(Modifier.width(keyboardWidth).height(whiteHeight)) {
                 Row {
                     whiteKeys.forEach { midi ->
-                        PianoKey(midi, name(midi), whiteWidth, whiteHeight, false, compact, highlighted(midi), isRoot(midi), onToggle, inputEnabled)
+                        PianoKey(midi, name(midi), whiteWidth, whiteHeight, false, compact, highlighted(midi), isRoot(midi), onToggle, inputEnabled, reading)
                     }
                 }
                 blackKeys.forEach { midi ->
                     val index = whiteKeys.count { it < midi }
                     Box(Modifier.offset(x = whiteWidth * index - blackWidth / 2)) {
-                        PianoKey(midi, name(midi), blackWidth, blackHeight, true, compact, highlighted(midi), isRoot(midi), onToggle, inputEnabled)
+                        PianoKey(midi, name(midi), blackWidth, blackHeight, true, compact, highlighted(midi), isRoot(midi), onToggle, inputEnabled, reading)
                     }
                 }
             }
@@ -130,7 +144,7 @@ private fun PianoDiagram(
 private fun PianoKey(
     midi: Int, name: String, width: Dp, height: Dp, black: Boolean,
     compact: Boolean, active: Boolean, root: Boolean, toggle: ((Int) -> Unit)?,
-    inputEnabled: Boolean,
+    inputEnabled: Boolean, reading: Boolean,
 ) {
     val background = when {
         root -> Blue
@@ -149,6 +163,7 @@ private fun PianoKey(
             .semantics {
                 contentDescription = "$name ${octave(midi)}" + when {
                     root -> ", root"
+                    active && reading -> ", highlighted"
                     active && compact -> ", in chord"
                     active && toggle == null -> ", in scale"
                     else -> ""
@@ -166,8 +181,8 @@ private fun PianoKey(
             )
         }
         Column(Modifier.padding(bottom = if (compact) 3.dp else if (black) 9.dp else 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (!compact || active) {
-                KeyLabel(name, foreground, if (black) 10.sp else if (compact) 11.sp else 13.sp, active,
+            if (!compact || active || (reading && !black)) {
+                KeyLabel(if (reading && !black) "$name${octave(midi)}" else name, foreground, if (black) 10.sp else if (compact) 11.sp else 13.sp, active,
                     if (compact) 23.dp else 29.dp)
             }
             if (!compact && !black && pitchClass(midi) == 0) {

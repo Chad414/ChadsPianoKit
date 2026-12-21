@@ -23,6 +23,7 @@ internal class PianoMidi(context: Context, private val onNote: (Boolean) -> Unit
     private val devices = mutableMapOf<Int, Connection>()
     private val pending = mutableMapOf<Int, Any>()
     private var active = false
+    private val pressListeners = mutableSetOf<(Int) -> Unit>()
 
     private val voicing = MidiVoicing()
     var held by mutableStateOf(emptySet<Int>())
@@ -35,6 +36,11 @@ internal class PianoMidi(context: Context, private val onNote: (Boolean) -> Unit
         private set
 
     val supported: Boolean get() = manager != null
+
+    fun listenForPresses(listener: (Int) -> Unit): () -> Unit {
+        pressListeners.add(listener)
+        return { pressListeners.remove(listener) }
+    }
 
     private val deviceCallback = object : MidiManager.DeviceCallback() {
         override fun onDeviceAdded(info: MidiDeviceInfo) = openAvailable(info)
@@ -104,7 +110,10 @@ internal class PianoMidi(context: Context, private val onNote: (Boolean) -> Unit
 
     private inner class PortSource(val port: MidiOutputPort, val deviceId: Int) : MidiReceiver() {
         var notes: Set<Int> = emptySet()
-        private val parser = MidiNotes(onNote = onNote) { keys, press ->
+        private val parser = MidiNotes(onNote = { note, press ->
+            onNote(press)
+            if (press) pressListeners.forEach { it(note) }
+        }) { keys, press ->
             notes = keys
             updateVoicing(press)
         }
