@@ -9,6 +9,16 @@ An offline Android reference for the tablet on your piano. It supports Android 8
 - **Cheat sheet:** Learn to read the grand staff, rhythms, key and time signatures, and common markings.
 - **Tuner:** Tap Start listening and grant microphone access, then play or hum one note at a time. Set the A4 reference to match your instrument. Audio is analyzed on-device in memory, not saved or sent anywhere.
 
+## Install version 1.0
+
+Download `ChadsPianoKit-v1.0.apk` from the [v1.0 release](https://github.com/Chad414/ChadsPianoKit/releases/tag/v1.0). Open it on your tablet and, if Android asks, allow the app you opened it from to install unknown apps. You can also install it over USB:
+
+```sh
+adb install -r ChadsPianoKit-v1.0.apk
+```
+
+If you already installed a debug build, Android won't replace it with the signed release. Uninstalling the debug version lets you install the release but removes local practice and sight-reading progress from that installation.
+
 ## Build and test
 
 Use JDK 17 and Android SDK Platform 35 / Build Tools 35.0.0. Set `ANDROID_HOME` to your SDK or set `sdk.dir` in an untracked `local.properties`.
@@ -23,5 +33,16 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 Build the debug APK locally with `./gradlew assembleDebug`. The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. A connected device or emulator is only needed to run the app, not to build it.
 
 If Maven Central rate-limits your build, set `PIANOKIT_MAVEN_MIRROR` to an alternate Maven Central URL such as `https://repo1.maven.org/maven2/`.
+
+### Build a signed release locally
+
+Keep your JKS release key and a private `keystore.properties` outside the repository. The properties file needs `storeFile` (absolute or relative to the properties file), `storePassword`, `keyAlias`, and `keyPassword`. Keep a secure backup of the key and credentials: Android requires the same signing key for updates.
+
+```sh
+CHADSPIANOKIT_KEYSTORE_PROPERTIES=/absolute/path/to/keystore.properties ./gradlew assembleRelease
+"$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/release/app-release.apk
+```
+
+Alternatively, set `chadsPianoKitKeystoreProperties` in your local Gradle properties. Without either setting, debug builds still work and `assembleRelease` produces `app-release-unsigned.apk`. Never distribute the unsigned file as a release.
 
 Musical glyphs use Noto Music under the [SIL Open Font License](app/src/main/assets/NOTO-MUSIC-OFL.txt).

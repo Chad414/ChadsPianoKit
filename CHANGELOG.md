@@ -1,0 +1,9 @@
+# Changelog
+
+## 1.0
+
+- Home practice dashboard with an 88-key live MIDI keyboard, practice time, note counts, weekly totals, and streaks. USB MIDI practice can continue in the background.
+- Scale and key reference with highlighted piano diagrams, key signatures, and diatonic triads.
+- Chord identifier with touch or USB MIDI input, chord names, inversions, and a Hold toggle.
+- Sight-reading flashcards from beginner to intermediate, with ten levels, Mixed / adaptive practice, and saved progress.
+- Sheet music cheat sheet and a tuner with adjustable A4 reference.

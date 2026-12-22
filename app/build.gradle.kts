@@ -1,7 +1,18 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+}
+
+val releaseSigningFile = providers.gradleProperty("chadsPianoKitKeystoreProperties")
+    .orElse(providers.environmentVariable("CHADSPIANOKIT_KEYSTORE_PROPERTIES"))
+    .orNull
+    ?.let { rootProject.file(it) }
+val releaseSigning = releaseSigningFile?.let { file ->
+    require(file.isFile) { "Release signing properties file not found: $file" }
+    Properties().apply { file.inputStream().use { load(it) } }
 }
 
 android {
@@ -14,6 +25,30 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0"
+    }
+
+    signingConfigs {
+        if (releaseSigning != null && releaseSigningFile != null) {
+            fun required(key: String) = releaseSigning.getProperty(key)?.takeIf { it.isNotBlank() }
+                ?: error("Missing '$key' in the release signing properties file")
+
+            create("release") {
+                storeFile = releaseSigningFile.parentFile.resolve(required("storeFile"))
+                storeType = "JKS"
+                storePassword = required("storePassword")
+                keyAlias = required("keyAlias")
+                keyPassword = required("keyPassword")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig = signingConfigs.findByName("release")
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+        }
     }
 
     buildFeatures { compose = true }
