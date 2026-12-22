@@ -2,7 +2,7 @@
 
 An offline practice companion for the Android tablet on your piano.
 
-[Download v1.0](https://github.com/Chad414/ChadsPianoKit/releases/tag/v1.0) · [Build from source](#build-from-source)
+[GitHub Releases](https://github.com/Chad414/ChadsPianoKit/releases) · [Build from source](#build-from-source)
 
 ![Home dashboard with a held C major chord on the 88-key piano, today’s practice totals, and a weekly chart](docs/screenshots/home.webp)
 
@@ -27,11 +27,21 @@ An offline practice companion for the Android tablet on your piano.
 
 Chad’s Piano Kit runs on **Android 8.0 (API 26) or later** and is designed for a tablet in landscape.
 
-1. On your tablet, open [GitHub Releases](https://github.com/Chad414/ChadsPianoKit/releases) and download `ChadsPianoKit-v1.0.apk` from the v1.0 release.
+1. On your tablet, open [GitHub Releases](https://github.com/Chad414/ChadsPianoKit/releases) and download the release APK.
 2. Open the downloaded APK. If Android asks, temporarily allow **Install unknown apps** for the browser or file manager you opened it with.
 3. Tap **Install**, then open Chad’s Piano Kit. You can turn off that install permission afterward.
 
-If you're installing from a computer with USB debugging enabled, run `adb install -r ChadsPianoKit-v1.0.apk`. If you previously installed a differently signed debug build, uninstall it before installing the release. **Uninstalling clears that installation’s local practice and sight-reading progress.**
+If you're installing from a computer with USB debugging enabled, run `adb install -r <apk-file>`.
+
+### Back up data before switching from debug to release
+
+Android can’t install the release over an app signed with a different key. **Don’t uninstall your old copy until you’ve exported a backup.**
+
+1. If your installed debug build doesn’t have **Backup** on Home, update it in place to a v1.0.1 debug migration APK signed with the same debug key. If that update reports a signature conflict too, stop and leave your existing app installed.
+2. On Home, tap **Backup → Export backup** and save the JSON to **Downloads** or another location you’ll retain after uninstalling.
+3. Uninstall the debug app, install the signed v1.0.1 release, then tap **Home → Backup → Restore backup**. Pick the JSON and confirm **Replace data**.
+
+The backup includes practice history (used to calculate your streak), sight-reading progress, and your last scale. Restoring replaces current data rather than merging it. Keep the backup file somewhere private.
 
 ### Connect a MIDI keyboard
 

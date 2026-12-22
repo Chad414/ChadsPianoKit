@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1
+
+- Added **Backup & restore** on Home. Export practice history and streaks, sight-reading progress, and the last selected scale to a JSON file before switching installations.
+
 ## 1.0
 
 - Home practice dashboard with an 88-key live MIDI keyboard, practice time, note counts, weekly totals, and streaks. USB MIDI practice can continue in the background.

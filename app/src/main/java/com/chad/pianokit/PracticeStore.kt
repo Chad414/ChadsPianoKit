@@ -6,7 +6,6 @@ import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.time.DateTimeException
@@ -19,7 +18,7 @@ internal data class ScaleSelection(val root: Int = 0, val type: ScaleType = Scal
 internal class PracticeStore(context: Context) {
     private val prefs = context.getSharedPreferences("practice", Context.MODE_PRIVATE)
     private val handler = Handler(Looper.getMainLooper())
-    private val log = readLog()
+    private var log = readLog()
     private var dirty = false
     private val save = Runnable { saveLog() }
 
@@ -59,33 +58,37 @@ internal class PracticeStore(context: Context) {
         saveLog()
     }
 
+    fun history() = PracticeHistory(log.dayTotals(), log.lastSession)
+
+    fun restore(history: PracticeHistory, selection: ScaleSelection) {
+        handler.removeCallbacks(save)
+        dirty = false
+        log = PracticeLog(history.days, history.last)
+        prefs.edit()
+            .putString("sessions", history.toJson().toString())
+            .putInt("scale_root", selection.root)
+            .putString("scale_type", selection.type.name)
+            .apply()
+        scale = selection
+        refresh()
+    }
+
     private fun saveLog() {
         if (!dirty) return
         dirty = false
-        val days = JSONObject()
-        log.dayTotals().forEach { (date, day) ->
-            days.put(date.toString(), JSONArray().put(day.millis).put(day.notes))
-        }
-        val data = JSONObject().put("days", days)
-        log.lastSession?.let { data.put("last", JSONArray().put(it.startedAt.toEpochMilli()).put(it.millis)) }
-        prefs.edit().putString("sessions", data.toString()).apply()
+        prefs.edit().putString("sessions", history().toJson().toString()).apply()
     }
 
     private fun readLog(): PracticeLog {
         val data = prefs.getString("sessions", null) ?: return PracticeLog()
         return try {
-            val json = JSONObject(data)
-            val days = json.getJSONObject("days")
-            PracticeLog(
-                days.keys().asSequence().associate { key ->
-                    val values = days.getJSONArray(key)
-                    LocalDate.parse(key) to PracticeDay(values.getLong(0), values.getInt(1))
-                },
-                json.optJSONArray("last")?.let { PracticeSession(Instant.ofEpochMilli(it.getLong(0)), it.getLong(1)) },
-            )
+            val history = JSONObject(data).toHistory()
+            PracticeLog(history.days, history.last)
         } catch (_: JSONException) {
             PracticeLog()
         } catch (_: DateTimeException) {
+            PracticeLog()
+        } catch (_: IllegalArgumentException) {
             PracticeLog()
         }
     }

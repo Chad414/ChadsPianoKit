@@ -38,11 +38,13 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -137,7 +139,9 @@ private enum class Tab(val label: String, val icon: Int) {
 @Composable
 private fun PianoKit(midi: PianoMidi, practice: PracticeStore) {
     var active by rememberSaveable { mutableIntStateOf(Tab.Home.ordinal) }
+    var backupVisible by rememberSaveable { mutableStateOf(false) }
     val holder = rememberSaveableStateHolder()
+    BackupDialog(practice, backupVisible, dismiss = { backupVisible = false })
     BoxWithConstraints(Modifier.fillMaxSize().background(Paper).windowInsetsPadding(WindowInsets.safeDrawing)) {
         val rail = maxWidth >= 690.dp
         Row(Modifier.fillMaxSize()) {
@@ -181,7 +185,11 @@ private fun PianoKit(midi: PianoMidi, practice: PracticeStore) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("Chad's Piano Kit", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    if (rail) Text("PIANO PRACTICE COMPANION", color = Muted, fontSize = 11.sp, letterSpacing = 1.7.sp)
+                    if (active == Tab.Home.ordinal) {
+                        TextButton(onClick = { backupVisible = true }) { Text("Backup") }
+                    } else if (rail) {
+                        Text("PIANO PRACTICE COMPANION", color = Muted, fontSize = 11.sp, letterSpacing = 1.7.sp)
+                    }
                 }
                 HorizontalDivider(color = Line)
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
