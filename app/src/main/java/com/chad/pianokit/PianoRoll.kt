@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.ceil
 import kotlin.math.floor
 
-private val TrackColors = listOf(Blue, Color(0xFFA3D8AE), Color(0xFF8096EA), Color(0xFFB2A0EC))
+private val TrackColors = listOf(Color(0xFFA3D8AE), Blue, Color(0xFF8096EA), Color(0xFFB2A0EC))
 private val HeldKeyBlue = Color(0xFFA3D5F9)
 private val WrongKeyCoral = Color(0xFFDB8179)
 private const val LOOK_AHEAD = 3.0
