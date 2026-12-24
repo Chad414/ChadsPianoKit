@@ -33,15 +33,19 @@ Chad’s Piano Kit runs on **Android 8.0 (API 26) or later** and is designed for
 
 If you're installing from a computer with USB debugging enabled, run `adb install -r <apk-file>`.
 
-### Back up data before switching from debug to release
+### Back up and restore your practice data
 
-Android can’t install the release over an app signed with a different key. **Don’t uninstall your old copy until you’ve exported a backup.**
+Open **Settings → Backup & restore** to export a JSON file or restore one. The signed v1.0.1 APK instead puts **Backup** on Home. The backup includes practice history (used to calculate your streak), sight-reading progress, and your last scale. Restore replaces current data rather than merging it. Keep the file somewhere private.
+
+Current debug builds install as **Chad’s Piano Kit (Debug)** alongside the regular app. The two apps keep separate data; use a backup file if you want to copy your progress between them. You don’t need to uninstall the regular app to try a new debug build.
+
+#### Moving from an older debug build that conflicts with the release
+
+Older debug builds used the same app ID as the release but a different signing key. **Don’t uninstall your old copy until you’ve exported a backup.**
 
 1. If your installed debug build doesn’t have **Backup** on Home, update it in place to a v1.0.1 debug migration APK signed with the same debug key. If that update reports a signature conflict too, stop and leave your existing app installed.
 2. On Home, tap **Backup → Export backup** and save the JSON to **Downloads** or another location you’ll retain after uninstalling.
 3. Uninstall the debug app, install the signed v1.0.1 release, then tap **Home → Backup → Restore backup**. Pick the JSON and confirm **Replace data**.
-
-The backup includes practice history (used to calculate your streak), sight-reading progress, and your last scale. Restoring replaces current data rather than merging it. Keep the backup file somewhere private.
 
 ### Connect a MIDI keyboard
 

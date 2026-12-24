@@ -3,7 +3,14 @@ package com.chad.pianokit
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -12,7 +19,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -20,9 +29,11 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.time.LocalDate
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun BackupDialog(practice: PracticeStore, visible: Boolean, dismiss: () -> Unit) {
+internal fun SettingsScreen(practice: PracticeStore) {
     val context = LocalContext.current
+    val version = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
     val progress = remember(context) { ReadingProgress(context) }
     val scope = rememberCoroutineScope()
     var pending by remember { mutableStateOf<PracticeBackup?>(null) }
@@ -99,23 +110,22 @@ internal fun BackupDialog(practice: PracticeStore, visible: Boolean, dismiss: ()
             text = { Text(result) },
             confirmButton = { TextButton(onClick = { message = null }) { Text("OK") } },
         )
-        visible -> AlertDialog(
-            onDismissRequest = dismiss,
-            title = { Text("Backup & restore") },
-            text = { Text("Save your practice history, streak, sight-reading progress, and last selected scale to a file, or restore them from a backup.") },
-            confirmButton = {
-                TextButton(enabled = !busy, onClick = {
-                    dismiss()
+    }
+
+    Page("YOUR APP", "Settings", "Manage your saved piano practice data.") {
+        Panel(Modifier.fillMaxWidth()) {
+            Text("Backup & restore", style = MaterialTheme.typography.titleLarge)
+            Text("Save your practice history, streak, sight-reading progress, and last selected scale to a file, or restore them from a backup.", color = Muted)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(enabled = !busy, onClick = {
                     export.launch("chads-piano-kit-backup-${LocalDate.now()}.json")
                 }) { Text("Export backup") }
-            },
-            dismissButton = {
-                TextButton(enabled = !busy, onClick = {
-                    dismiss()
+                OutlinedButton(enabled = !busy, onClick = {
                     import.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
                 }) { Text("Restore backup") }
-            },
-        )
+            }
+        }
+        Text("Version $version", color = Muted, style = MaterialTheme.typography.bodyMedium)
     }
 }
 

@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -38,13 +39,11 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -134,14 +133,15 @@ private enum class Tab(val label: String, val icon: Int) {
     SightReading("Sight-Reading", R.drawable.ic_tab_sight_reading),
     Reference("Cheat Sheet", R.drawable.ic_tab_reference),
     Tuner("Tuner", R.drawable.ic_tab_tuner),
+    Settings("Settings", R.drawable.ic_tab_settings),
 }
+
+private val MainTabs = Tab.entries.filterNot { it == Tab.Settings }
 
 @Composable
 private fun PianoKit(midi: PianoMidi, practice: PracticeStore) {
     var active by rememberSaveable { mutableIntStateOf(Tab.Home.ordinal) }
-    var backupVisible by rememberSaveable { mutableStateOf(false) }
     val holder = rememberSaveableStateHolder()
-    BackupDialog(practice, backupVisible, dismiss = { backupVisible = false })
     BoxWithConstraints(Modifier.fillMaxSize().background(Paper).windowInsetsPadding(WindowInsets.safeDrawing)) {
         val rail = maxWidth >= 690.dp
         Row(Modifier.fillMaxSize()) {
@@ -162,20 +162,16 @@ private fun PianoKit(midi: PianoMidi, practice: PracticeStore) {
                             modifier = Modifier.requiredSize(42.dp * (108f / 72f)),
                         )
                     }
-                    Tab.entries.forEachIndexed { i, tab ->
-                        NavigationRailItem(
-                            selected = active == i, onClick = { active = i },
-                            icon = { TabIcon(tab) },
-                            label = {
-                                Text(
-                                    tab.label,
-                                    modifier = Modifier.padding(horizontal = 8.dp),
-                                    fontSize = 11.sp,
-                                    textAlign = TextAlign.Center,
-                                )
-                            },
-                        )
+                    Column(
+                        Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        MainTabs.forEach { tab ->
+                            RailTab(tab, active == tab.ordinal) { active = tab.ordinal }
+                        }
                     }
+                    RailTab(Tab.Settings, active == Tab.Settings.ordinal) { active = Tab.Settings.ordinal }
                 }
             }
             Column(Modifier.weight(1f).fillMaxSize()) {
@@ -185,10 +181,12 @@ private fun PianoKit(midi: PianoMidi, practice: PracticeStore) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("Chad's Piano Kit", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    if (active == Tab.Home.ordinal) {
-                        TextButton(onClick = { backupVisible = true }) { Text("Backup") }
-                    } else if (rail) {
+                    if (rail) {
                         Text("PIANO PRACTICE COMPANION", color = Muted, fontSize = 11.sp, letterSpacing = 1.7.sp)
+                    } else {
+                        IconButton(onClick = { active = Tab.Settings.ordinal }) {
+                            TabIcon(Tab.Settings, contentDescription = Tab.Settings.label)
+                        }
                     }
                 }
                 HorizontalDivider(color = Line)
@@ -201,14 +199,15 @@ private fun PianoKit(midi: PianoMidi, practice: PracticeStore) {
                             Tab.SightReading -> SightReadingScreen(midi)
                             Tab.Reference -> CheatSheet()
                             Tab.Tuner -> TunerScreen()
+                            Tab.Settings -> SettingsScreen(practice)
                         }
                     }
                 }
                 if (!rail) {
                     NavigationBar(containerColor = CardPaper) {
-                        Tab.entries.forEachIndexed { i, tab ->
+                        MainTabs.forEach { tab ->
                             NavigationBarItem(
-                                selected = active == i, onClick = { active = i },
+                                selected = active == tab.ordinal, onClick = { active = tab.ordinal },
                                 icon = { TabIcon(tab) }, label = { Text(tab.label, fontSize = 10.sp) },
                             )
                         }
@@ -220,10 +219,27 @@ private fun PianoKit(midi: PianoMidi, practice: PracticeStore) {
 }
 
 @Composable
-private fun TabIcon(tab: Tab) {
+private fun RailTab(tab: Tab, selected: Boolean, select: () -> Unit) {
+    NavigationRailItem(
+        selected = selected,
+        onClick = select,
+        icon = { TabIcon(tab) },
+        label = {
+            Text(
+                tab.label,
+                modifier = Modifier.padding(horizontal = 8.dp),
+                fontSize = 11.sp,
+                textAlign = TextAlign.Center,
+            )
+        },
+    )
+}
+
+@Composable
+private fun TabIcon(tab: Tab, contentDescription: String? = null) {
     Icon(
         painter = painterResource(tab.icon),
-        contentDescription = null,
+        contentDescription = contentDescription,
         modifier = Modifier.size(24.dp),
     )
 }

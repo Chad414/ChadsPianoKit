@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Moved **Backup & restore** from Home to **Settings** and added the app version there.
+- Debug builds now install alongside the release as **Chad’s Piano Kit (Debug)** and keep separate app data.
+
 ## 1.0.1
 
 - Added **Backup & restore** on Home. Export practice history and streaks, sight-reading progress, and the last selected scale to a JSON file before switching installations.
