@@ -62,6 +62,22 @@ class SongTransportTest {
         assertEquals(2, transport.wrong)
     }
 
+    @Test fun switchingSpeedDuringASustainedNoteDoesNotRetriggerIt() {
+        val transport = SongTransport(song)
+        transport.toggle()
+        transport.advance(.1, 1.0)
+        val sounding = transport.sounding()
+        val revision = transport.revision
+        transport.advance(.2, .25)
+        assertEquals(.15, transport.time, .00001)
+        transport.advance(.1, 2.0)
+        assertEquals(.35, transport.time, .00001)
+        assertEquals(revision, transport.revision)
+        val stillSounding = transport.sounding()
+        assertEquals(sounding.size, stillSounding.size)
+        sounding.zip(stillSounding).forEach { (before, after) -> assertSame(before, after) }
+    }
+
     @Test fun adjacentSamePitchNotesHaveSeparatePlaybackAttacks() {
         val first = SongNote(60, 0.0, .5, 80, 0)
         val second = SongNote(60, .5, 1.0, 80, 0)

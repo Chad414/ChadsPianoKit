@@ -2,6 +2,7 @@ package com.chad.pianokit
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -12,6 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -33,7 +36,9 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -305,10 +310,38 @@ private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
             }
             OutlinedButton(onClick = { transport.restart(); sync(cut = true) }) { Text("Restart") }
             if (state.mode == PlayMode.Listen) {
-                OutlinedButton(onClick = {
-                    val speeds = listOf(.25, .5, .75, 1.0, 1.25, 1.5, 2.0)
-                    speed = speeds[(speeds.indexOf(speed) + 1) % speeds.size]
-                }) { Text("Speed ${speed}×") }
+                PlaybackSpeedMenu(speed) { speed = it }
+            }
+        }
+    }
+}
+
+private val PlaybackSpeeds = listOf(.25, .5, .75, 1.0, 1.25, 1.5, 2.0)
+
+private fun speedLabel(speed: Double) = speed.toString().removeSuffix(".0") + "×"
+
+@Composable
+private fun PlaybackSpeedMenu(speed: Double, select: (Double) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton(onClick = { expanded = true }) {
+            Text("Speed ${speedLabel(speed)}")
+            Text("▾", Modifier.padding(start = 6.dp).clearAndSetSemantics {})
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            for (option in PlaybackSpeeds) {
+                val current = option == speed
+                DropdownMenuItem(
+                    text = { Text(speedLabel(option)) },
+                    trailingIcon = if (current) {
+                        { Text("✓", Modifier.clearAndSetSemantics {}, color = BlueInk) }
+                    } else null,
+                    onClick = {
+                        expanded = false
+                        select(option)
+                    },
+                    modifier = Modifier.semantics { selected = current },
+                )
             }
         }
     }
