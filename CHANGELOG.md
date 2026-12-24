@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added **Play**: a falling-note piano roll, 12 built-in practice arrangements, a MIDI folder library, adjustable listening speed and seeking, and a play-along mode that waits for notes and chords.
+
 - Moved **Backup & restore** from Home to **Settings** and added the app version there.
 - Debug builds now install alongside the release as **Chad’s Piano Kit (Debug)** and keep separate app data.
 

@@ -1,0 +1,67 @@
+package com.chad.pianokit
+
+import org.junit.Assert.*
+import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
+
+class MidiSongTest {
+    private fun track(vararg values: Int) = ByteArray(values.size) { values[it].toByte() }
+
+    private fun midi(vararg tracks: ByteArray, division: Int = 96): ByteArray {
+        val output = ByteArrayOutputStream()
+        DataOutputStream(output).use { stream ->
+            stream.writeBytes("MThd")
+            stream.writeInt(6)
+            stream.writeShort(if (tracks.size == 1) 0 else 1)
+            stream.writeShort(tracks.size)
+            stream.writeShort(division)
+            for (data in tracks) {
+                stream.writeBytes("MTrk")
+                stream.writeInt(data.size)
+                stream.write(data)
+            }
+        }
+        return output.toByteArray()
+    }
+
+    @Test fun formatZeroRunsStatusIgnoresDrumsAndSkipsSysEx() {
+        val song = StandardMidi.parse(midi(track(
+            0, 0xf0, 2, 1, 0xf7,
+            0, 0x90, 60, 80, 0, 64, 65, 96, 60, 0, 0, 64, 0,
+            0, 0x99, 38, 90, 96, 38, 0, 0, 0xff, 0x2f, 0,
+        )), "Test")
+        assertEquals(listOf(60, 64), song.notes.map { it.pitch })
+        assertEquals(listOf(80, 65), song.notes.map { it.velocity })
+        assertEquals(0.5, song.duration, 0.00001)
+        assertEquals(1, song.tracks.size)
+    }
+
+    @Test fun formatOneUsesTempoTrackForNotesSpanningTempoChanges() {
+        val song = StandardMidi.parse(midi(
+            track(0, 0xff, 0x51, 3, 0x07, 0xa1, 0x20, 96, 0xff, 0x51, 3, 0x0f, 0x42, 0x40, 0, 0xff, 0x2f, 0),
+            track(0, 0xff, 3, 2, 82, 72, 0, 0x91, 67, 60, 0x81, 64, 0x81, 67, 0, 0, 0xff, 0x2f, 0),
+        ), "Test")
+        assertEquals("RH", song.tracks[1])
+        assertEquals(SongNote(67, 0.0, 1.5, 60, 1, 1), song.notes.single())
+    }
+
+    @Test fun invalidInputAndSmpteFailClearly() {
+        val data = track(0, 0x90, 60, 80, 96, 60, 0, 0, 0xff, 0x2f, 0)
+        val file = midi(data)
+        assertThrows(IllegalArgumentException::class.java) { StandardMidi.parse(file.copyOf(file.size - 1), "Truncated") }
+        assertThrows(IllegalArgumentException::class.java) { StandardMidi.parse(midi(data, division = 0xe728), "SMPTE") }
+    }
+
+    @Test fun builtInArrangementsCoverThreeLevelsWithPlayableTracks() {
+        assertEquals(12, builtInSongs.size)
+        assertEquals(listOf(4, 4, 4), Difficulty.entries.map { level -> builtInSongs.count { it.difficulty == level } })
+        for ((song, difficulty) in builtInSongs) {
+            assertTrue(song.duration > 0)
+            assertTrue(song.notes.all { it.pitch in 21..108 && it.start >= 0 && it.end > it.start && it.velocity in 1..127 })
+            assertTrue(song.notes.zipWithNext().all { (a, b) -> a.start <= b.start })
+            assertEquals(song.notes.maxOf { it.end }, song.duration, 0.0)
+            if (difficulty != Difficulty.Easy) assertEquals(listOf("Right hand", "Left hand"), song.tracks.values.toList())
+        }
+    }
+}

@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.midi.MidiDevice
 import android.media.midi.MidiDeviceInfo
 import android.media.midi.MidiManager
+import android.media.midi.MidiInputPort
 import android.media.midi.MidiOutputPort
 import android.media.midi.MidiReceiver
 import android.os.Build
@@ -36,10 +37,18 @@ internal class PianoMidi(
         private set
     var deviceNames by mutableStateOf(emptyList<String>())
         private set
+    var playbackAvailable by mutableStateOf(false)
+        private set
     var lastPressTime by mutableLongStateOf(0L)
         private set
 
     val supported: Boolean get() = manager != null
+
+    fun openPlaybackPort(): MidiInputPort? = devices.values.firstNotNullOfOrNull { connection ->
+        val device = connection.device
+        if (device.info.type != MidiDeviceInfo.TYPE_USB) return@firstNotNullOfOrNull null
+        (0 until device.info.inputPortCount).firstNotNullOfOrNull(device::openInputPort)
+    }
 
     fun listenForPresses(listener: (Int) -> Unit): () -> Unit {
         pressListeners.add(listener)
@@ -54,6 +63,7 @@ internal class PianoMidi(
             val connection = devices.remove(info.id) ?: return
             connection.close()
             deviceNames = devices.values.map { it.name }
+            updatePlaybackAvailable()
             updateVoicing(press = false)
             if (devices.isEmpty()) clearLatch()
             onDevicesChanged()
@@ -111,6 +121,7 @@ internal class PianoMidi(
         }
         devices[info.id] = connection
         deviceNames = devices.values.map { it.name }
+        updatePlaybackAvailable()
         onDevicesChanged()
         return true
     }
@@ -150,6 +161,10 @@ internal class PianoMidi(
         if (press) lastPressTime = SystemClock.elapsedRealtimeNanos()
     }
 
+    private fun updatePlaybackAvailable() {
+        playbackAvailable = devices.values.any { it.device.info.type == MidiDeviceInfo.TYPE_USB && it.device.info.inputPortCount > 0 }
+    }
+
     fun clearLatch() {
         voicing.clearLatch()
         latched = voicing.selection(hold = true)
@@ -163,6 +178,7 @@ internal class PianoMidi(
         devices.values.forEach(Connection::close)
         devices.clear()
         deviceNames = emptyList()
+        playbackAvailable = false
         updateVoicing(press = false)
         clearLatch()
     }

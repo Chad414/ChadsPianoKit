@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawing
@@ -134,9 +135,10 @@ private enum class Tab(val label: String, val icon: Int) {
     Reference("Cheat Sheet", R.drawable.ic_tab_reference),
     Tuner("Tuner", R.drawable.ic_tab_tuner),
     Settings("Settings", R.drawable.ic_tab_settings),
+    Play("Play", R.drawable.ic_tab_play),
 }
 
-private val MainTabs = Tab.entries.filterNot { it == Tab.Settings }
+private val MainTabs = listOf(Tab.Home, Tab.Scales, Tab.Chords, Tab.SightReading, Tab.Play, Tab.Reference, Tab.Tuner)
 
 @Composable
 private fun PianoKit(midi: PianoMidi, practice: PracticeStore) {
@@ -144,6 +146,7 @@ private fun PianoKit(midi: PianoMidi, practice: PracticeStore) {
     val holder = rememberSaveableStateHolder()
     BoxWithConstraints(Modifier.fillMaxSize().background(Paper).windowInsetsPadding(WindowInsets.safeDrawing)) {
         val rail = maxWidth >= 690.dp
+        val compactRail = maxHeight < 575.dp
         Row(Modifier.fillMaxSize()) {
             if (rail) {
                 NavigationRail(
@@ -152,7 +155,10 @@ private fun PianoKit(midi: PianoMidi, practice: PracticeStore) {
                     contentColor = Ink,
                 ) {
                     Box(
-                        Modifier.padding(top = 16.dp, bottom = 14.dp).size(42.dp)
+                        Modifier.padding(
+                            top = if (compactRail) 8.dp else 16.dp,
+                            bottom = if (compactRail) 6.dp else 14.dp,
+                        ).size(42.dp)
                             .clip(RoundedCornerShape(12.dp)).background(Blue),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -165,13 +171,13 @@ private fun PianoKit(midi: PianoMidi, practice: PracticeStore) {
                     Column(
                         Modifier.weight(1f).verticalScroll(rememberScrollState()),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (compactRail) 0.dp else 4.dp),
                     ) {
                         MainTabs.forEach { tab ->
-                            RailTab(tab, active == tab.ordinal) { active = tab.ordinal }
+                            RailTab(tab, active == tab.ordinal, compactRail) { active = tab.ordinal }
                         }
                     }
-                    RailTab(Tab.Settings, active == Tab.Settings.ordinal) { active = Tab.Settings.ordinal }
+                    RailTab(Tab.Settings, active == Tab.Settings.ordinal, compactRail) { active = Tab.Settings.ordinal }
                 }
             }
             Column(Modifier.weight(1f).fillMaxSize()) {
@@ -200,6 +206,7 @@ private fun PianoKit(midi: PianoMidi, practice: PracticeStore) {
                             Tab.Reference -> CheatSheet()
                             Tab.Tuner -> TunerScreen()
                             Tab.Settings -> SettingsScreen(practice)
+                            Tab.Play -> PlayScreen(midi) { active = Tab.Settings.ordinal }
                         }
                     }
                 }
@@ -219,8 +226,9 @@ private fun PianoKit(midi: PianoMidi, practice: PracticeStore) {
 }
 
 @Composable
-private fun RailTab(tab: Tab, selected: Boolean, select: () -> Unit) {
+private fun RailTab(tab: Tab, selected: Boolean, compact: Boolean, select: () -> Unit) {
     NavigationRailItem(
+        modifier = if (compact) Modifier.heightIn(max = 56.dp) else Modifier,
         selected = selected,
         onClick = select,
         icon = { TabIcon(tab) },

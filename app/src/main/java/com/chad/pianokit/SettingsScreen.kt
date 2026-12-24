@@ -3,6 +3,7 @@ package com.chad.pianokit
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
+import androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -39,6 +40,22 @@ internal fun SettingsScreen(practice: PracticeStore) {
     var pending by remember { mutableStateOf<PracticeBackup?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    val library = remember(context) { MidiLibrary(context) }
+    var folder by remember { mutableStateOf(library.folderName) }
+    var folderError by remember { mutableStateOf(false) }
+    val chooseFolder = rememberLauncherForActivityResult(OpenDocumentTree()) { uri ->
+        if (uri != null) scope.launch {
+            folderError = try {
+                withContext(Dispatchers.IO) { library.select(uri) }
+                folder = library.folderName
+                false
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                true
+            }
+        }
+    }
 
     val export = rememberLauncherForActivityResult(CreateDocument("application/json")) { uri ->
         if (uri != null) {
@@ -114,6 +131,19 @@ internal fun SettingsScreen(practice: PracticeStore) {
 
     Page("YOUR APP", "Settings", "Manage your saved piano practice data.") {
         Panel(Modifier.fillMaxWidth()) {
+            Text("MIDI folder", style = MaterialTheme.typography.titleLarge)
+            Text(folder ?: "No folder selected. Choose a folder for your MIDI files in Play.", color = Muted)
+            if (folderError) Text("Could not open that folder. Choose a different folder.", color = BlueInk)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { chooseFolder.launch(library.folder) }) { Text("Choose MIDI folder") }
+                if (folder != null) TextButton(onClick = {
+                    library.clear()
+                    folder = null
+                    folderError = false
+                }) { Text("Clear") }
+            }
+        }
+        Panel(Modifier.fillMaxWidth()) {
             Text("Backup & restore", style = MaterialTheme.typography.titleLarge)
             Text("Save your practice history, streak, sight-reading progress, and last selected scale to a file, or restore them from a backup.", color = Muted)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -129,7 +159,7 @@ internal fun SettingsScreen(practice: PracticeStore) {
     }
 }
 
-private fun java.io.InputStream.readNBytesCompat(limit: Int): ByteArray {
+internal fun java.io.InputStream.readNBytesCompat(limit: Int): ByteArray {
     val out = java.io.ByteArrayOutputStream()
     val buffer = ByteArray(8_192)
     while (out.size() < limit) {

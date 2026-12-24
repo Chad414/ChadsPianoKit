@@ -8,6 +8,10 @@ An offline practice companion for the Android tablet on your piano.
 
 ## What’s inside
 
+**Play (development builds):** Open a MIDI file or try one of 12 built-in public-domain practice arrangements. In **Listen**, watch the falling notes, change the speed, or scrub to another part. In **Play along**, choose the tracks or hands you want to practice; playback waits for you to hold each note or chord on a USB MIDI keyboard. You can also tap individual keys on screen to collect the notes of a chord. Other tracks play automatically.
+
+Choose your MIDI folder in **Settings → MIDI folder**. Play scans its subfolders for `.mid` and `.midi` files and supports Standard MIDI Files in format 0 or 1 with PPQ timing. The app uses its own lightweight piano-tone synth, without bundled audio samples. Compatible USB keyboards can also receive playback when you enable **USB MIDI out**. A MIDI folder is specific to this installation and isn’t part of a backup.
+
 | Scales / Keys | Chord Identifier |
 | --- | --- |
 | ![E-flat major highlighted on a two-octave keyboard](docs/screenshots/scales-keys.webp) | ![C major in first inversion, with E in the bass](docs/screenshots/chord-identifier.webp) |

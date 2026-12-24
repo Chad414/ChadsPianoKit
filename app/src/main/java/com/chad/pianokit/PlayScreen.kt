@@ -1,0 +1,305 @@
+package com.chad.pianokit
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.Locale
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun PlayScreen(midi: PianoMidi, openSettings: () -> Unit) {
+    val context = LocalContext.current
+    val library = remember(context) { MidiLibrary(context) }
+    var song by remember { mutableStateOf<PianoSong?>(null) }
+    val current = song
+    if (current != null) {
+        SongPlayer(current, midi) { song = null }
+        return
+    }
+    val scope = rememberCoroutineScope()
+    var files by remember { mutableStateOf(emptyList<UserMidi>()) }
+    var difficulty by remember { mutableStateOf<Difficulty?>(null) }
+    var refresh by remember { mutableIntStateOf(0) }
+    var loading by remember { mutableStateOf(false) }
+    var opening by remember { mutableStateOf(false) }
+    var scanError by remember { mutableStateOf<String?>(null) }
+    var songError by remember { mutableStateOf<String?>(null) }
+    val folder = library.folder
+    LaunchedEffect(folder, refresh) {
+        if (folder == null) return@LaunchedEffect
+        loading = true
+        scanError = null
+        try {
+            files = withContext(Dispatchers.IO) { library.list(folder) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            files = emptyList()
+            scanError = "Couldn’t read the MIDI folder. Check access in Settings and refresh."
+        } finally {
+            loading = false
+        }
+    }
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item {
+            Column(Modifier.padding(top = 16.dp, bottom = 5.dp)) {
+                Text("PLAY AT YOUR PACE", color = BlueInk, style = MaterialTheme.typography.labelLarge)
+                Text("Play", style = MaterialTheme.typography.headlineLarge)
+                Text("Listen to a song or learn it one note at a time.", color = Muted)
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Your MIDI files", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                if (folder != null) TextButton(onClick = { refresh++ }, enabled = !loading) { Text("Refresh") }
+                else TextButton(onClick = openSettings) { Text("Open Settings") }
+            }
+            val status = when {
+                folder == null -> "Choose a MIDI folder in Settings."
+                loading -> "Scanning for MIDI files…"
+                scanError != null -> scanError
+                files.isEmpty() -> "No .mid or .midi files found in this folder."
+                else -> null
+            }
+            if (status != null) Text(status, color = Muted, modifier = Modifier.padding(bottom = 4.dp))
+            if (songError != null) Text(songError.orEmpty(), color = BlueInk)
+        }
+        items(files, key = { it.uri.toString() }) { file ->
+            SongRow(file.name, file.duration?.let { "${songTime(it)} · ${trackCount(file.tracks ?: 0)}" } ?: "Unsupported or unreadable MIDI", !opening) {
+                opening = true
+                songError = null
+                scope.launch {
+                    try {
+                        song = withContext(Dispatchers.IO) { library.load(file.uri, file.name) }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        songError = "Couldn’t play ${file.name}. Use a format 0 or 1 MIDI with PPQ timing."
+                    } finally {
+                        opening = false
+                    }
+                }
+            }
+        }
+        item {
+            Text("Built-in", style = MaterialTheme.typography.titleLarge)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(difficulty == null, { difficulty = null }, label = { Text("All") })
+                Difficulty.entries.forEach { level ->
+                    FilterChip(difficulty == level, { difficulty = level }, label = { Text(level.name) })
+                }
+            }
+        }
+        items(builtInSongs.filter { difficulty == null || it.difficulty == difficulty }, key = { it.song.title }) { entry ->
+            SongRow(entry.song.title, "${entry.difficulty.name} · ${songTime(entry.song.duration)} · ${trackCount(entry.song.tracks.size)}", !opening) {
+                song = entry.song
+            }
+        }
+        item { Text("Practice arrangements of public-domain music.", color = Muted, modifier = Modifier.padding(bottom = 14.dp)) }
+    }
+}
+
+private fun trackCount(n: Int) = "$n playable " + if (n == 1) "track" else "tracks"
+
+@Composable
+private fun SongRow(title: String, detail: String, enabled: Boolean, open: () -> Unit) {
+    Panel(Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = open), contentPadding = 10.dp) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(detail, color = Muted, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
+    val transport = remember(song) { SongTransport(song) }
+    val audio = remember(song) { SongAudio() }
+    var revision by remember(song) { mutableIntStateOf(0) }
+    val position = remember(song) { mutableDoubleStateOf(0.0) }
+    var timeline by remember(song) { mutableDoubleStateOf(0.0) }
+    var scoreSeconds by remember(song) { mutableIntStateOf(0) }
+    var speed by remember(song) { mutableDoubleStateOf(1.0) }
+    var output by remember(song) { mutableStateOf(false) }
+    var outputError by remember(song) { mutableStateOf(false) }
+    var tracksOpen by remember { mutableStateOf(false) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val currentSpeed by rememberUpdatedState(speed)
+
+    fun sync(force: Boolean = false) {
+        if (position.doubleValue != transport.time) position.doubleValue = transport.time
+        if (scoreSeconds != transport.elapsed.toInt()) scoreSeconds = transport.elapsed.toInt()
+        if (force || revision != transport.revision || kotlin.math.abs(timeline - transport.time) >= 0.08) timeline = transport.time
+        if (force || revision != transport.revision) {
+            revision = transport.revision
+            if (!audio.play(transport.sounding())) {
+                output = false
+                outputError = true
+            }
+        }
+    }
+    DisposableEffect(lifecycle, transport, midi) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) { transport.pause(); sync() }
+        }
+        lifecycle.addObserver(observer)
+        val unsubscribe = midi.listenForPresses { pitch -> transport.press(pitch, midi.held); sync() }
+        onDispose {
+            unsubscribe()
+            lifecycle.removeObserver(observer)
+            audio.close()
+        }
+    }
+    LaunchedEffect(midi.playbackAvailable) {
+        if (!midi.playbackAvailable && output) {
+            audio.disableOutput()
+            output = false
+        }
+    }
+    val state = revision.let { transport }
+    LaunchedEffect(state.playing, transport) {
+        if (!transport.playing) return@LaunchedEffect
+        var last = withFrameNanos { it }
+        while (transport.playing) {
+            val now = withFrameNanos { it }
+            transport.advance(((now - last) / 1e9).coerceAtMost(.1), currentSpeed)
+            last = now
+            sync()
+        }
+    }
+    if (tracksOpen) PracticeTracks(song, state.practiceTracks, onDismiss = { tracksOpen = false }) { tracks ->
+        tracksOpen = false
+        if (tracks != state.practiceTracks) {
+            transport.configure(PlayMode.Along, tracks)
+            sync()
+        }
+    }
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(onClick = close) { Text("Songs") }
+            Text(song.title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            MidiStatus(midi, disconnected = "No MIDI keyboard")
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PlayMode.entries.forEach { mode ->
+                FilterChip(state.mode == mode, {
+                    if (transport.mode != mode) { transport.configure(mode); sync() }
+                }, label = { Text(mode.label) })
+            }
+            if (state.mode == PlayMode.Along && song.tracks.size > 1) {
+                OutlinedButton(onClick = { tracksOpen = true }) {
+                    Text(if (state.practiceTracks.size == song.tracks.size) "Practice all tracks" else "Practice ${state.practiceTracks.size} track(s)")
+                }
+            }
+            if (midi.playbackAvailable) FilterChip(output, {
+                if (output) { audio.disableOutput(); output = false }
+                else { output = audio.enableOutput(midi); outputError = !output; sync(force = true) }
+            }, label = { Text("USB MIDI out") })
+        }
+        if (outputError) Text("Couldn’t send MIDI to the USB keyboard.", color = BlueInk)
+        PianoRoll(song, position, midi.held, state.expected, state.touchKeys.toSet(), Modifier.weight(1f).fillMaxWidth()) { pitch ->
+            transport.press(pitch, emptySet(), touch = true)
+            sync()
+        }
+        if (state.mode == PlayMode.Listen) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(songTime(timeline))
+                Slider(
+                    value = timeline.toFloat(), onValueChange = { transport.seek(it.toDouble()); sync() },
+                    valueRange = 0f..song.duration.toFloat(), modifier = Modifier.weight(1f).semantics { contentDescription = "Timeline" },
+                )
+                Text(songTime(song.duration))
+            }
+        } else {
+            val expected = state.expected
+            val cue = when {
+                state.finished -> "Results"
+                expected.isNotEmpty() -> "Waiting for " + expected.sorted().joinToString(" + ") { "${chromaticNames[pitchClass(it)]}${it / 12 - 1}" }
+                state.playing -> "Follow the falling notes"
+                else -> "Start to play along"
+            }
+            val score: @Composable () -> Unit = {
+                Text(cue, color = BlueInk, style = MaterialTheme.typography.titleMedium)
+                Text("Correct: ${state.correct}   ·   Wrong: ${state.wrong}   ·   Accuracy: ${state.accuracy}%   ·   Time: ${songTime(scoreSeconds.toDouble())}", color = Muted)
+            }
+            if (state.finished) Panel(Modifier.fillMaxWidth(), contentPadding = 8.dp) { score() }
+            else Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) { score() }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { transport.toggle(); sync() }) { Text(if (state.playing) "Pause" else "Start") }
+            OutlinedButton(onClick = { transport.restart(); sync() }) { Text("Restart") }
+            if (state.mode == PlayMode.Listen) {
+                OutlinedButton(onClick = {
+                    val speeds = listOf(.25, .5, .75, 1.0, 1.25, 1.5, 2.0)
+                    speed = speeds[(speeds.indexOf(speed) + 1) % speeds.size]
+                }) { Text("Speed ${speed}×") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PracticeTracks(song: PianoSong, tracks: Set<Int>, onDismiss: () -> Unit, apply: (Set<Int>) -> Unit) {
+    var selected by remember { mutableStateOf(tracks) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Tracks to practice") },
+        text = {
+            LazyColumn {
+                item { Text("Unchecked tracks play automatically.") }
+                items(song.tracks.entries.toList()) { (id, name) ->
+                    FilterChip(id in selected, { selected = if (id in selected) selected - id else selected + id }, label = { Text(name) })
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { apply(selected) }, enabled = selected.isNotEmpty()) { Text("Apply") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+internal fun songTime(seconds: Double): String {
+    val rounded = seconds.toLong()
+    return String.format(Locale.ROOT, "%d:%02d", rounded / 60, rounded % 60)
+}
