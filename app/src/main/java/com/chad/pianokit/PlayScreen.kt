@@ -158,6 +158,9 @@ private fun SongRow(title: String, detail: String, enabled: Boolean, open: () ->
 private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
     val transport = remember(song) { SongTransport(song) }
     val audio = remember(song) { SongAudio() }
+    val assets = LocalContext.current.assets
+    var pianoLoading by remember(song) { mutableStateOf(true) }
+    var pianoError by remember(song) { mutableStateOf(false) }
     var revision by remember(song) { mutableIntStateOf(0) }
     val position = remember(song) { mutableDoubleStateOf(0.0) }
     var timeline by remember(song) { mutableDoubleStateOf(0.0) }
@@ -170,13 +173,23 @@ private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val currentSpeed by rememberUpdatedState(speed)
 
-    fun sync(force: Boolean = false) {
+    LaunchedEffect(audio, assets) {
+        try {
+            audio.samples = withContext(Dispatchers.IO) { PianoSamples.load(assets) }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            pianoError = true
+        }
+        pianoLoading = false
+    }
+    fun sync(force: Boolean = false, cut: Boolean = false) {
         if (position.doubleValue != transport.time) position.doubleValue = transport.time
         if (scoreSeconds != transport.elapsed.toInt()) scoreSeconds = transport.elapsed.toInt()
         if (force || revision != transport.revision || kotlin.math.abs(timeline - transport.time) >= 0.08) timeline = transport.time
         if (force || revision != transport.revision) {
             revision = transport.revision
-            if (!audio.play(transport.sounding())) {
+            if (!audio.play(transport.sounding(), cut)) {
                 output = false
                 outputError = true
             }
@@ -188,7 +201,7 @@ private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
     }
     DisposableEffect(lifecycle, transport, midi) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) { transport.pause(); sync() }
+            if (event == Lifecycle.Event.ON_STOP) { transport.pause(); sync(force = true, cut = true) }
         }
         lifecycle.addObserver(observer)
         val unsubscribe = midi.listenForPresses { pitch -> press(pitch, midi.held) }
@@ -223,7 +236,7 @@ private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
         tracksOpen = false
         if (tracks != state.practiceTracks) {
             transport.configure(PlayMode.Along, tracks)
-            sync()
+            sync(cut = true)
         }
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -235,7 +248,7 @@ private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PlayMode.entries.forEach { mode ->
                 FilterChip(state.mode == mode, {
-                    if (transport.mode != mode) { transport.configure(mode); sync() }
+                    if (transport.mode != mode) { transport.configure(mode); sync(cut = true) }
                 }, label = { Text(mode.label) })
             }
             if (state.mode == PlayMode.Along && song.tracks.size > 1) {
@@ -252,18 +265,21 @@ private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
                 else { output = audio.enableOutput(midi); outputError = !output; sync(force = true) }
             }, label = { Text("USB MIDI out") })
         }
+        if (pianoLoading) Text("Loading grand piano sounds…", color = Muted)
+        if (pianoError) Text("Couldn’t load the grand piano sounds.", color = BlueInk)
         if (outputError) Text("Couldn’t send MIDI to the USB keyboard.", color = BlueInk)
         PianoRoll(
             song, position, midi.held, state.expected, state.touchKeys.toSet(),
             wrongKey.takeIf { state.wrong > 0 }, Modifier.weight(1f).fillMaxWidth(),
         ) { pitch ->
+            if (transport.mode == PlayMode.Along) audio.preview(pitch)
             press(pitch, emptySet(), touch = true)
         }
         if (state.mode == PlayMode.Listen) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(songTime(timeline))
                 Slider(
-                    value = timeline.toFloat(), onValueChange = { transport.seek(it.toDouble()); sync() },
+                    value = timeline.toFloat(), onValueChange = { transport.seek(it.toDouble()); sync(cut = true) },
                     valueRange = 0f..song.duration.toFloat(), modifier = Modifier.weight(1f).semantics { contentDescription = "Timeline" },
                 )
                 Text(songTime(song.duration))
@@ -284,8 +300,10 @@ private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
             else Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) { score() }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { transport.toggle(); sync() }) { Text(if (state.playing) "Pause" else "Start") }
-            OutlinedButton(onClick = { transport.restart(); sync() }) { Text("Restart") }
+            Button(onClick = { transport.toggle(); sync(cut = !transport.playing) }, enabled = !pianoLoading) {
+                Text(if (state.playing) "Pause" else "Start")
+            }
+            OutlinedButton(onClick = { transport.restart(); sync(cut = true) }) { Text("Restart") }
             if (state.mode == PlayMode.Listen) {
                 OutlinedButton(onClick = {
                     val speeds = listOf(.25, .5, .75, 1.0, 1.25, 1.5, 2.0)

@@ -22,6 +22,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +35,7 @@ import java.time.LocalDate
 @Composable
 internal fun SettingsScreen(practice: PracticeStore) {
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
     val version = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
     val progress = remember(context) { ReadingProgress(context) }
     val scope = rememberCoroutineScope()
@@ -156,6 +158,13 @@ internal fun SettingsScreen(practice: PracticeStore) {
             }
         }
         Text("Version $version", color = Muted, style = MaterialTheme.typography.bodyMedium)
+        Panel(Modifier.fillMaxWidth()) {
+            Text("About / Credits", style = MaterialTheme.typography.titleLarge)
+            Text("Piano recordings: Salamander Grand Piano by Alexander Holm (CC BY 3.0). Selected, downmixed, trimmed, and re-encoded for Play.", color = Muted)
+            TextButton(onClick = { uriHandler.openUri("https://creativecommons.org/licenses/by/3.0/") }) {
+                Text("View sample license")
+            }
+        }
     }
 }
 

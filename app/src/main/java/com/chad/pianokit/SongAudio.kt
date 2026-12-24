@@ -8,12 +8,10 @@ import android.os.Process
 import java.io.Closeable
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicReference
-import kotlin.math.PI
-import kotlin.math.pow
-import kotlin.math.sin
 
 internal class SongAudio : Closeable {
-    private var synth: PianoSynth? = null
+    var samples: PianoSamples? = null
+    private var piano: PianoStream? = null
     private var port: MidiInputPort? = null
     private val output = arrayOfNulls<SongNote>(16 * 128)
     private val desired = arrayOfNulls<SongNote>(output.size)
@@ -36,9 +34,9 @@ internal class SongAudio : Closeable {
         }
     }
 
-    fun play(notes: List<SongNote>): Boolean {
-        if (notes.isNotEmpty() && synth == null) synth = PianoSynth()
-        synth?.play(notes)
+    fun play(notes: List<SongNote>, cut: Boolean = false): Boolean {
+        if (notes.isNotEmpty()) ensurePiano()
+        piano?.play(notes, cut)
         val target = port ?: return true
         desired.fill(null)
         for (note in notes) desired[note.channel * 128 + note.pitch] = note
@@ -58,6 +56,13 @@ internal class SongAudio : Closeable {
         }
     }
 
+    fun preview(pitch: Int) {
+        ensurePiano()?.preview(pitch)
+    }
+
+    private fun ensurePiano(): PianoStream? =
+        piano ?: samples?.let { PianoStream(it).also { player -> piano = player } }
+
     private fun send(port: MidiInputPort, key: Int, velocity: Int) {
         packet[0] = ((if (velocity > 0) 0x90 else 0x80) or (key / 128)).toByte()
         packet[1] = (key % 128).toByte()
@@ -67,96 +72,74 @@ internal class SongAudio : Closeable {
 
     override fun close() {
         disableOutput()
-        synth?.close()
-        synth = null
+        piano?.close()
+        piano = null
     }
 }
 
-private class PianoSynth : Closeable {
-    private val target = AtomicReference(arrayOfNulls<SongNote>(128))
+private class PianoStream(samples: PianoSamples) : Closeable {
+    private data class Target(val notes: List<SongNote>, val generation: Int)
+
+    private val mixer = SamplePiano(samples::get)
+    private var generation = 0
+    private val target = AtomicReference(Target(emptyList(), generation))
+    private val preview = AtomicReference<Int?>(null)
     @Volatile private var running = true
 
     init {
         Thread(::render, "Piano roll audio").start()
     }
 
-    fun play(notes: List<SongNote>) {
-        val next = arrayOfNulls<SongNote>(128)
-        for (note in notes) next[note.pitch] = note
-        target.set(next)
+    fun play(notes: List<SongNote>, cut: Boolean) {
+        if (cut) generation++
+        target.set(Target(notes, generation))
     }
+
+    fun preview(pitch: Int) { preview.set(pitch) }
 
     override fun close() { running = false }
 
     private fun render() {
         Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
-        val minBuffer = AudioTrack.getMinBufferSize(RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        val minBuffer = AudioTrack.getMinBufferSize(PIANO_RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
         if (minBuffer <= 0) return
         val track = try {
             AudioTrack.Builder()
                 .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
                     .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-                .setAudioFormat(AudioFormat.Builder().setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                .setAudioFormat(AudioFormat.Builder().setSampleRate(PIANO_RATE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                     .setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
+                .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
                 .setBufferSizeInBytes(maxOf(minBuffer, 2_048)).build()
         } catch (_: IllegalArgumentException) {
             return
         } catch (_: UnsupportedOperationException) {
             return
         }
-        val table = FloatArray(2_048) { i ->
-            val x = 2 * PI * i / 2_048
-            (sin(x) + .36 * sin(2 * x) + .18 * sin(3 * x) + .07 * sin(4 * x)).toFloat()
-        }
         val samples = ShortArray(256)
         val mix = FloatArray(samples.size)
-        val keys = IntArray(32) { -1 }
-        val byPitch = arrayOfNulls<SongNote>(128)
-        val phases = DoubleArray(keys.size)
-        val envelopes = FloatArray(keys.size)
-        val rates = DoubleArray(128) { 440 * 2.0.pow((it - 69) / 12.0) * table.size / RATE }
+        var applied: Target? = null
         try {
             track.play()
             while (running) {
                 val desired = target.get()
-                for (pitch in desired.indices) {
-                    val note = desired[pitch]
-                    if (note != null && note !== byPitch[pitch]) {
-                        val voice = keys.indexOfFirst { it == pitch }.takeIf { it >= 0 }
-                            ?: keys.indexOfFirst { it == -1 }.takeIf { it >= 0 }
-                            ?: envelopes.indices.minBy { envelopes[it] }
-                        keys[voice] = pitch
-                        phases[voice] = 0.0
-                        envelopes[voice] = note.velocity / 127f
-                    }
-                    byPitch[pitch] = note
+                if (desired !== applied) {
+                    mixer.setNotes(desired.notes, cut = applied?.generation != desired.generation)
+                    applied = desired
                 }
-                mix.fill(0f)
-                for (voice in keys.indices) {
-                    val pitch = keys[voice]
-                    if (pitch < 0) continue
-                    val decay = if (desired[pitch] == null) .9987f else .999958f
-                    val step = rates[pitch]
-                    var phase = phases[voice]
-                    var gain = envelopes[voice]
-                    for (i in mix.indices) {
-                        mix[i] += table[phase.toInt()] * gain
-                        gain *= decay
-                        phase += step
-                        if (phase >= table.size) phase %= table.size
-                    }
-                    phases[voice] = phase
-                    envelopes[voice] = gain
-                    if (gain < .0008f) keys[voice] = -1
-                }
-                for (i in mix.indices) samples[i] = (mix[i] * 6_400f).coerceIn(-32_767f, 32_767f).toInt().toShort()
-                if (track.write(samples, 0, samples.size) < 0) break
+                preview.getAndSet(null)?.let(mixer::preview)
+                mixer.render(samples, mix)
+                if (track.write(samples, 0, samples.size) < 0) return
             }
+            mixer.setNotes(emptyList(), cut = true)
+            repeat(4) {
+                mixer.render(samples, mix)
+                if (track.write(samples, 0, samples.size) < 0) return
+            }
+            track.stop()
         } catch (_: IllegalStateException) {
         } finally {
             track.release()
         }
     }
-
-    private companion object { const val RATE = 48_000 }
 }

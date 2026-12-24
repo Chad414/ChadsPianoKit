@@ -6,7 +6,7 @@ internal enum class SongPress { Ignored, Expected, Wrong }
 internal class SongTransport(val song: PianoSong) {
     private data class Event(val time: Double, val index: Int, val on: Boolean)
     private data class Gate(val time: Double, val pitches: MutableSet<Int>)
-    private val events = song.notes.flatMapIndexed { i, n -> listOf(Event(n.start, i, true), Event(n.end, i, false)) }
+    private val events = song.notes.flatMapIndexed { i, n -> listOf(Event(n.start, i, true), Event(n.soundingEnd, i, false)) }
         .sortedWith(compareBy<Event> { it.time }.thenBy { it.on })
     private val active = linkedSetOf<Int>()
     private var cursor = 0

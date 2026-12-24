@@ -138,7 +138,7 @@ private enum class Tab(val label: String, val icon: Int) {
     Play("Play", R.drawable.ic_tab_play),
 }
 
-private val MainTabs = listOf(Tab.Home, Tab.Scales, Tab.Chords, Tab.SightReading, Tab.Play, Tab.Reference, Tab.Tuner)
+private val MainTabs = listOf(Tab.Home, Tab.Play, Tab.Scales, Tab.Chords, Tab.SightReading, Tab.Reference, Tab.Tuner)
 
 @Composable
 private fun PianoKit(midi: PianoMidi, practice: PracticeStore) {

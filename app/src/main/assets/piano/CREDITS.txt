@@ -1,0 +1,10 @@
+Salamander Grand Piano v3 — Alexander Holm
+Yamaha C5 grand piano recordings, licensed CC BY 3.0 Unported.
+License: https://creativecommons.org/licenses/by/3.0/
+Original distribution: https://archive.org/details/SalamanderGrandPianoV3
+FLAC source: https://github.com/sfzinstruments/SalamanderGrandPiano/tree/3382bf9496bba2486f5ab0de55a264d1dfc38404/Samples
+
+This app adapts the original recordings: sampled pitches from A0 to C8
+in minor thirds, velocity layers 5 and 10, downmixed to mono at 48 kHz,
+trimmed to at most 3.5 seconds with a fade, and encoded as Ogg Vorbis.
+The license text is in LICENSE.txt.

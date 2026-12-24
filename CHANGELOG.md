@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Moved **Play** directly below Home and replaced synthesized playback with sampled Yamaha C5 grand piano audio, including support for sustain-pedal events in MIDI files.
+
 - Added **Play**: a falling-note piano roll, 12 built-in practice arrangements, a MIDI folder library, adjustable listening speed and seeking, and a play-along mode that waits for notes and chords.
 
 - Moved **Backup & restore** from Home to **Settings** and added the app version there.

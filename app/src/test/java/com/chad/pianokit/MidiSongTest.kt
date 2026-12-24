@@ -53,6 +53,24 @@ class MidiSongTest {
         assertThrows(IllegalArgumentException::class.java) { StandardMidi.parse(midi(data, division = 0xe728), "SMPTE") }
     }
 
+    @Test fun sustainUsesChannelEventsAcrossTracksWithoutExtendingVisualNotes() {
+        val song = StandardMidi.parse(midi(
+            track(0, 0xb0, 64, 127, 96, 64, 127, 96, 64, 0, 0, 0xff, 0x2f, 0),
+            track(0, 0x90, 60, 80, 0, 0x91, 62, 80, 96, 62, 0, 0, 0x80, 60, 0, 0, 0xff, 0x2f, 0),
+        ), "Pedal")
+        val sustained = song.notes.first { it.channel == 0 }
+        assertEquals(.5, sustained.end, 0.0)
+        assertEquals(1.0, sustained.soundingEnd, 0.0)
+        assertEquals(.5, song.notes.first { it.channel == 1 }.soundingEnd, 0.0)
+        assertEquals(1.0, song.duration, 0.0)
+        val transport = SongTransport(song)
+        transport.toggle()
+        transport.advance(.75, 1.0)
+        assertEquals(listOf(sustained), transport.sounding())
+        transport.advance(.25, 1.0)
+        assertTrue(transport.sounding().isEmpty())
+    }
+
     @Test fun builtInArrangementsCoverThreeLevelsWithPlayableTracks() {
         assertEquals(12, builtInSongs.size)
         assertEquals(listOf(4, 4, 4), Difficulty.entries.map { level -> builtInSongs.count { it.difficulty == level } })

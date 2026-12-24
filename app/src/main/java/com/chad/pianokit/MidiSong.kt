@@ -2,6 +2,7 @@ package com.chad.pianokit
 
 internal data class SongNote(
     val pitch: Int, val start: Double, val end: Double, val velocity: Int, val track: Int, val channel: Int = 0,
+    val soundingEnd: Double = end,
 )
 
 internal data class PianoSong(
@@ -21,8 +22,11 @@ internal object StandardMidi {
         require(format in 0..1 && count in 1..256 && (format != 0 || count == 1)) { "Only MIDI format 0 and 1 are supported" }
         require(ppq in 1..0x7fff) { "SMPTE timing is not supported" }
         val tempos = ArrayList<Tempo>()
+        val pedals = List(16) { ArrayList<Pedal>() }
         val notes = ArrayList<TickNote>()
         val tracks = linkedMapOf<Int, String>()
+        var lastTick = 0L
+        var pedalCount = 0
         repeat(count) { track ->
             val stream = file.chunk("MTrk")
             val open = arrayOfNulls<ArrayDeque<Press>>(16 * 128)
@@ -48,7 +52,12 @@ internal object StandardMidi {
                         val kind = command shr 4
                         val second = if (kind == 0xc || kind == 0xd) 0 else stream.data()
                         val channel = command and 15
-                        if (channel == 9 || kind !in 8..9) continue
+                        if (channel == 9) continue
+                        if (kind == 0xb && first == 64) {
+                            require(++pedalCount <= 100_000) { "Too many sustain pedal events" }
+                            pedals[channel].add(Pedal(tick, second >= 64))
+                        }
+                        if (kind !in 8..9) continue
                         val key = channel * 128 + first
                         if (kind == 9 && second > 0) {
                             val queue = open[key] ?: ArrayDeque<Press>().also { open[key] = it }
@@ -75,19 +84,45 @@ internal object StandardMidi {
                 }
             }
             open.forEachIndexed { key, queue -> queue?.forEach { finish(key % 128, key / 128, it) } }
+            lastTick = maxOf(lastTick, tick)
             if (notes.size > firstNote) tracks[track] = name.ifBlank { "Track ${track + 1}" }
         }
         require(notes.isNotEmpty()) { "No playable notes in this MIDI file" }
         val timing = TempoMap(ppq, tempos)
+        val sustain = pedals.map { Sustain(it, lastTick) }
         val converted = notes.sortedBy { it.start }.map {
-            SongNote(it.pitch, timing.seconds(it.start), timing.seconds(it.end), it.velocity, it.track, it.channel)
+            SongNote(
+                it.pitch, timing.seconds(it.start), timing.seconds(it.end), it.velocity, it.track, it.channel,
+                timing.seconds(sustain[it.channel].extend(it.end)),
+            )
         }
-        return PianoSong(title, converted, tracks, converted.maxOf { it.end })
+        return PianoSong(title, converted, tracks, converted.maxOf { it.soundingEnd })
     }
 
     private data class Press(val tick: Long, val velocity: Int)
     private data class TickNote(val pitch: Int, val start: Long, val end: Long, val velocity: Int, val track: Int, val channel: Int)
     private data class Tempo(val tick: Long, val micros: Int)
+    private data class Pedal(val tick: Long, val down: Boolean)
+
+    private class Sustain(events: List<Pedal>, lastTick: Long) {
+        private val spans = buildList {
+            var start: Long? = null
+            for ((tick, down) in events.sortedBy { it.tick }) {
+                if (down && start == null) start = tick
+                else if (!down && start != null) {
+                    if (start < tick) add(start until tick)
+                    start = null
+                }
+            }
+            if (start != null && start < lastTick) add(start until lastTick)
+        }
+
+        fun extend(keyUp: Long): Long {
+            val index = spans.binarySearchBy(keyUp) { it.first }
+            val span = spans.getOrNull(if (index >= 0) index else -index - 2)
+            return if (span != null && keyUp in span) span.last + 1 else keyUp
+        }
+    }
 
     private class TempoMap(private val ppq: Int, tempos: List<Tempo>) {
         private val changes = listOf(Tempo(0, 500_000)) + tempos.sortedBy { it.tick }
