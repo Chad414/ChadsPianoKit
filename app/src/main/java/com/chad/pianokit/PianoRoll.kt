@@ -20,7 +20,9 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.ceil
 import kotlin.math.floor
 
-private val TrackColors = listOf(Color(0xFF55ADEA), Color(0xFFF0A46B), Color(0xFF75C9AA), Color(0xFFB2A0EC))
+private val TrackColors = listOf(Blue, Color(0xFFF0A46B), Color(0xFF8096EA), Color(0xFFB2A0EC))
+private val HeldKeyBlue = Color(0xFFA3D5F9)
+private val WrongKeyCoral = Color(0xFFDB8179)
 private const val LOOK_AHEAD = 3.0
 private const val KEY_FRACTION = .22f
 private fun isBlack(pitch: Int) = when (pitch % 12) { 1, 3, 6, 8, 10 -> true; else -> false }
@@ -32,6 +34,7 @@ internal fun PianoRoll(
     held: Set<Int>,
     expected: Set<Int>,
     touched: Set<Int>,
+    wrongKey: Int?,
     modifier: Modifier,
     onTap: (Int) -> Unit,
 ) {
@@ -79,7 +82,8 @@ internal fun PianoRoll(
             }
         }
         fun keyColor(pitch: Int, off: Color): Color = when {
-            pitch in held || pitch in touched -> Color(0xFF8DE9BB)
+            pitch == wrongKey -> WrongKeyCoral
+            pitch in held || pitch in touched -> HeldKeyBlue
             pitch in expected -> LightBlue
             layout.lit[pitch] != -1 -> TrackColors[layout.lit[pitch]]
             else -> off

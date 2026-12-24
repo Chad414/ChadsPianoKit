@@ -1,6 +1,7 @@
 package com.chad.pianokit
 
 internal enum class PlayMode(val label: String) { Listen("Listen"), Along("Play along") }
+internal enum class SongPress { Ignored, Expected, Wrong }
 
 internal class SongTransport(val song: PianoSong) {
     private data class Event(val time: Double, val index: Int, val on: Boolean)
@@ -97,12 +98,12 @@ internal class SongTransport(val song: PianoSong) {
         if (finished) revision++
     }
 
-    fun press(pitch: Int, held: Set<Int>, touch: Boolean = false) {
-        if (!playing || !waiting) return
+    fun press(pitch: Int, held: Set<Int>, touch: Boolean = false): SongPress {
+        if (!playing || !waiting) return SongPress.Ignored
         if (pitch !in expected) {
             wrong++
             revision++
-            return
+            return SongPress.Wrong
         }
         if (touch) touched.add(pitch)
         if (expected.all { it in held || it in touched }) {
@@ -112,6 +113,7 @@ internal class SongTransport(val song: PianoSong) {
             next++
         }
         revision++
+        return SongPress.Expected
     }
 
     fun sounding(): List<SongNote> =

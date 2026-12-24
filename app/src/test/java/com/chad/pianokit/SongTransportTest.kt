@@ -49,6 +49,19 @@ class SongTransportTest {
         assertEquals(0.0, transport.time, 0.0)
     }
 
+    @Test fun pressFeedbackDistinguishesWrongNotesFromExpectedAndIgnored() {
+        val transport = SongTransport(song)
+        transport.toggle()
+        assertEquals(SongPress.Ignored, transport.press(61, setOf(61)))
+        transport.configure(PlayMode.Along, setOf(0))
+        transport.toggle()
+        assertEquals(SongPress.Wrong, transport.press(61, setOf(61)))
+        assertEquals(SongPress.Wrong, transport.press(62, emptySet(), touch = true))
+        assertEquals(SongPress.Expected, transport.press(60, setOf(60)))
+        assertEquals(SongPress.Expected, transport.press(64, emptySet(), touch = true))
+        assertEquals(2, transport.wrong)
+    }
+
     @Test fun adjacentSamePitchNotesHaveSeparatePlaybackAttacks() {
         val first = SongNote(60, 0.0, .5, 80, 0)
         val second = SongNote(60, .5, 1.0, 80, 0)

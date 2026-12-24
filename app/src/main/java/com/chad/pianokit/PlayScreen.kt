@@ -42,6 +42,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -161,6 +162,7 @@ private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
     val position = remember(song) { mutableDoubleStateOf(0.0) }
     var timeline by remember(song) { mutableDoubleStateOf(0.0) }
     var scoreSeconds by remember(song) { mutableIntStateOf(0) }
+    var wrongKey by remember(song) { mutableStateOf<Int?>(null) }
     var speed by remember(song) { mutableDoubleStateOf(1.0) }
     var output by remember(song) { mutableStateOf(false) }
     var outputError by remember(song) { mutableStateOf(false) }
@@ -180,12 +182,16 @@ private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
             }
         }
     }
+    fun press(pitch: Int, held: Set<Int>, touch: Boolean = false) {
+        if (transport.press(pitch, held, touch) == SongPress.Wrong) wrongKey = pitch
+        sync()
+    }
     DisposableEffect(lifecycle, transport, midi) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) { transport.pause(); sync() }
         }
         lifecycle.addObserver(observer)
-        val unsubscribe = midi.listenForPresses { pitch -> transport.press(pitch, midi.held); sync() }
+        val unsubscribe = midi.listenForPresses { pitch -> press(pitch, midi.held) }
         onDispose {
             unsubscribe()
             lifecycle.removeObserver(observer)
@@ -199,6 +205,10 @@ private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
         }
     }
     val state = revision.let { transport }
+    LaunchedEffect(state.wrong) {
+        if (state.wrong != 0) delay(400L)
+        wrongKey = null
+    }
     LaunchedEffect(state.playing, transport) {
         if (!transport.playing) return@LaunchedEffect
         var last = withFrameNanos { it }
@@ -230,7 +240,11 @@ private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
             }
             if (state.mode == PlayMode.Along && song.tracks.size > 1) {
                 OutlinedButton(onClick = { tracksOpen = true }) {
-                    Text(if (state.practiceTracks.size == song.tracks.size) "Practice all tracks" else "Practice ${state.practiceTracks.size} track(s)")
+                    Text(when (val count = state.practiceTracks.size) {
+                        song.tracks.size -> "Practice all tracks"
+                        1 -> "Practice 1 track"
+                        else -> "Practice $count tracks"
+                    })
                 }
             }
             if (midi.playbackAvailable) FilterChip(output, {
@@ -239,9 +253,11 @@ private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
             }, label = { Text("USB MIDI out") })
         }
         if (outputError) Text("Couldn’t send MIDI to the USB keyboard.", color = BlueInk)
-        PianoRoll(song, position, midi.held, state.expected, state.touchKeys.toSet(), Modifier.weight(1f).fillMaxWidth()) { pitch ->
-            transport.press(pitch, emptySet(), touch = true)
-            sync()
+        PianoRoll(
+            song, position, midi.held, state.expected, state.touchKeys.toSet(),
+            wrongKey.takeIf { state.wrong > 0 }, Modifier.weight(1f).fillMaxWidth(),
+        ) { pitch ->
+            press(pitch, emptySet(), touch = true)
         }
         if (state.mode == PlayMode.Listen) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
