@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
@@ -18,6 +19,9 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -169,14 +173,22 @@ private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
     var revision by remember(song) { mutableIntStateOf(0) }
     val position = remember(song) { mutableDoubleStateOf(0.0) }
     var timeline by remember(song) { mutableDoubleStateOf(0.0) }
+    var scrubPosition by remember(song) { mutableStateOf<Float?>(null) }
     var scoreSeconds by remember(song) { mutableIntStateOf(0) }
-    var wrongKey by remember(song) { mutableStateOf<Int?>(null) }
+    var wrongFlash by remember(song) { mutableStateOf<WrongKeyFlash?>(null) }
     var speed by remember(song) { mutableDoubleStateOf(1.0) }
     var output by remember(song) { mutableStateOf(false) }
     var outputError by remember(song) { mutableStateOf(false) }
     var tracksOpen by remember { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val currentSpeed by rememberUpdatedState(speed)
+    val hands = remember(song) {
+        val right = song.tracks.entries.singleOrNull { it.value.equals("Right hand", ignoreCase = true) }?.key
+        val left = song.tracks.entries.singleOrNull { it.value.equals("Left hand", ignoreCase = true) }?.key
+        if (song.tracks.size == 2 && right != null && left != null) {
+            listOf("Right" to setOf(right), "Left" to setOf(left), "Both" to song.tracks.keys)
+        } else null
+    }
 
     LaunchedEffect(audio, assets) {
         try {
@@ -189,6 +201,10 @@ private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
         pianoLoading = false
     }
     fun sync(force: Boolean = false, cut: Boolean = false) {
+        if (cut) {
+            scrubPosition = null
+            wrongFlash = null
+        }
         if (position.doubleValue != transport.time) position.doubleValue = transport.time
         if (scoreSeconds != transport.elapsed.toInt()) scoreSeconds = transport.elapsed.toInt()
         if (force || revision != transport.revision || kotlin.math.abs(timeline - transport.time) >= 0.08) timeline = transport.time
@@ -201,8 +217,19 @@ private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
         }
     }
     fun press(pitch: Int, held: Set<Int>, touch: Boolean = false) {
-        if (transport.press(pitch, held, touch) == SongPress.Wrong) wrongKey = pitch
+        if (transport.press(pitch, held, touch) == SongPress.Wrong) wrongFlash = WrongKeyFlash(pitch)
         sync()
+    }
+    fun changeTracks(tracks: Set<Int>) {
+        if (tracks == transport.practiceTracks) return
+        val at = transport.time
+        val wasPlaying = transport.playing
+        transport.configure(PlayMode.Along, tracks)
+        if (transport.learning && (wasPlaying || at > 0.0)) {
+            transport.seek(at)
+            if (!wasPlaying) transport.pause()
+        }
+        sync(cut = true)
     }
     DisposableEffect(lifecycle, transport, midi) {
         val observer = LifecycleEventObserver { _, event ->
@@ -223,9 +250,11 @@ private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
         }
     }
     val state = revision.let { transport }
-    LaunchedEffect(state.wrong) {
-        if (state.wrong != 0) delay(400L)
-        wrongKey = null
+    LaunchedEffect(wrongFlash) {
+        if (wrongFlash != null) {
+            delay(400L)
+            wrongFlash = null
+        }
     }
     LaunchedEffect(state.playing, transport) {
         if (!transport.playing) return@LaunchedEffect
@@ -239,10 +268,7 @@ private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
     }
     if (tracksOpen) PracticeTracks(song, state.practiceTracks, onDismiss = { tracksOpen = false }) { tracks ->
         tracksOpen = false
-        if (tracks != state.practiceTracks) {
-            transport.configure(PlayMode.Along, tracks)
-            sync(cut = true)
-        }
+        changeTracks(tracks)
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -257,12 +283,16 @@ private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
                 }, label = { Text(mode.label) })
             }
             if (state.mode == PlayMode.Along && song.tracks.size > 1) {
-                OutlinedButton(onClick = { tracksOpen = true }) {
-                    Text(when (val count = state.practiceTracks.size) {
-                        song.tracks.size -> "Practice all tracks"
-                        1 -> "Practice 1 track"
-                        else -> "Practice $count tracks"
-                    })
+                if (state.learning && hands != null) {
+                    ChoiceSegments(hands, state.practiceTracks, ::changeTracks)
+                } else {
+                    OutlinedButton(onClick = { tracksOpen = true }) {
+                        Text(when (val count = state.practiceTracks.size) {
+                            song.tracks.size -> "Practice all tracks"
+                            1 -> "Practice 1 track"
+                            else -> "Practice $count tracks"
+                        })
+                    }
                 }
             }
             if (midi.playbackAvailable) FilterChip(output, {
@@ -275,33 +305,44 @@ private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
         if (outputError) Text("Couldn’t send MIDI to the USB keyboard.", color = BlueInk)
         PianoRoll(
             song, position, midi.held, state.expected, state.touchKeys.toSet(),
-            wrongKey.takeIf { state.wrong > 0 }, Modifier.weight(1f).fillMaxWidth(),
+            wrongFlash?.pitch, Modifier.weight(1f).fillMaxWidth(),
         ) { pitch ->
             if (transport.mode == PlayMode.Along) audio.preview(pitch)
             press(pitch, emptySet(), touch = true)
         }
-        if (state.mode == PlayMode.Listen) {
+        if (!state.scoring) {
+            val sliderTime = scrubPosition ?: timeline.toFloat()
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(songTime(timeline))
+                Text(songTime(scrubPosition?.toDouble() ?: timeline))
                 Slider(
-                    value = timeline.toFloat(), onValueChange = { transport.seek(it.toDouble()); sync(cut = true) },
+                    value = sliderTime,
+                    onValueChange = {
+                        if (state.learning) scrubPosition = it
+                        else { transport.seek(it.toDouble()); sync(cut = true) }
+                    },
+                    onValueChangeFinished = {
+                        scrubPosition?.let { transport.seek(it.toDouble()); sync(cut = true) }
+                    },
+                    enabled = !state.learning || !pianoLoading,
                     valueRange = 0f..song.duration.toFloat(), modifier = Modifier.weight(1f).semantics { contentDescription = "Timeline" },
                 )
                 Text(songTime(song.duration))
             }
-        } else {
+        }
+        if (state.mode == PlayMode.Along) {
             val expected = state.expected
             val cue = when {
-                state.finished -> "Results"
+                state.finished -> if (state.scoring) "Results" else "End of song · scrub back to practice again"
                 expected.isNotEmpty() -> "Waiting for " + expected.sorted().joinToString(" + ") { "${chromaticNames[pitchClass(it)]}${it / 12 - 1}" }
                 state.playing -> "Follow the falling notes"
+                state.learning -> "Start or scrub to a part you want to practice"
                 else -> "Start to play along"
             }
             val score: @Composable () -> Unit = {
                 Text(cue, color = BlueInk, style = MaterialTheme.typography.titleMedium)
-                Text("Correct: ${state.correct}   ·   Wrong: ${state.wrong}   ·   Accuracy: ${state.accuracy}%   ·   Time: ${songTime(scoreSeconds.toDouble())}", color = Muted)
+                if (state.scoring) Text("Correct: ${state.correct}   ·   Wrong: ${state.wrong}   ·   Accuracy: ${state.accuracy}%   ·   Time: ${songTime(scoreSeconds.toDouble())}", color = Muted)
             }
-            if (state.finished) Panel(Modifier.fillMaxWidth(), contentPadding = 8.dp) { score() }
+            if (state.scoring && state.finished) Panel(Modifier.fillMaxWidth(), contentPadding = 8.dp) { score() }
             else Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) { score() }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -312,6 +353,40 @@ private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
             if (state.mode == PlayMode.Listen) {
                 PlaybackSpeedMenu(speed) { speed = it }
             }
+            if (state.mode == PlayMode.Along) {
+                ChoiceSegments(AlongChoices, state.alongMode) { choice ->
+                    if (choice != transport.alongMode) {
+                        transport.configure(PlayMode.Along, alongMode = choice)
+                        sync(cut = true)
+                    }
+                }
+            }
+            if (state.learning) {
+                OutlinedButton(onClick = { transport.stepBack(); sync(cut = true) }, enabled = state.canStepBack && !pianoLoading) {
+                    Text("Previous step")
+                }
+                OutlinedButton(onClick = { transport.stepForward(); sync(cut = true) }, enabled = state.canStepForward && !pianoLoading) {
+                    Text("Next step")
+                }
+            }
+        }
+    }
+}
+
+private class WrongKeyFlash(val pitch: Int)
+
+private val AlongChoices = AlongMode.entries.map { it.name to it }
+
+@Composable
+private fun <T> ChoiceSegments(choices: List<Pair<String, T>>, current: T, choose: (T) -> Unit) {
+    SingleChoiceSegmentedButtonRow(Modifier.width((96 * choices.size).dp)) {
+        choices.forEachIndexed { index, (label, option) ->
+            SegmentedButton(
+                selected = current == option,
+                onClick = { choose(option) },
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = choices.size),
+                label = { Text(label) },
+            )
         }
     }
 }

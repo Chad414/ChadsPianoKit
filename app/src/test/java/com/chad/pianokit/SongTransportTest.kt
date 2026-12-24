@@ -13,7 +13,7 @@ class SongTransportTest {
 
     @Test fun waitsForHeldChordAndLetsOtherTracksSound() {
         val transport = SongTransport(song)
-        transport.configure(PlayMode.Along, setOf(0))
+        transport.configure(PlayMode.Along, setOf(0), AlongMode.Score)
         transport.toggle()
         assertEquals(setOf(60, 64), transport.expected)
         assertEquals(listOf(48), transport.sounding().map { it.pitch })
@@ -53,7 +53,7 @@ class SongTransportTest {
         val transport = SongTransport(song)
         transport.toggle()
         assertEquals(SongPress.Ignored, transport.press(61, setOf(61)))
-        transport.configure(PlayMode.Along, setOf(0))
+        transport.configure(PlayMode.Along, setOf(0), AlongMode.Score)
         transport.toggle()
         assertEquals(SongPress.Wrong, transport.press(61, setOf(61)))
         assertEquals(SongPress.Wrong, transport.press(62, emptySet(), touch = true))
@@ -76,6 +76,67 @@ class SongTransportTest {
         val stillSounding = transport.sounding()
         assertEquals(sounding.size, stillSounding.size)
         sounding.zip(stillSounding).forEach { (before, after) -> assertSame(before, after) }
+    }
+
+    @Test fun learnSeekChoosesTheUpcomingSelectedHandAndRebuildsAccompaniment() {
+        val transport = SongTransport(song)
+        transport.configure(PlayMode.Along, setOf(0))
+        assertTrue(transport.learning)
+        transport.seek(.25)
+        assertEquals(1.0, transport.time, 0.0)
+        assertEquals(setOf(60), transport.expected)
+        assertTrue(transport.playing)
+        assertTrue(transport.sounding().isEmpty())
+        transport.advance(.3, 1.0)
+        assertEquals(1.0, transport.time, 0.0)
+        transport.press(60, setOf(60))
+        transport.advance(.2, 1.0)
+        assertEquals(1.2, transport.time, .00001)
+        assertEquals(0, transport.correct)
+        transport.seek(0.0)
+        assertEquals(setOf(60, 64), transport.expected)
+        assertEquals(listOf(48), transport.sounding().map { it.pitch })
+        transport.configure(PlayMode.Along, setOf(1))
+        transport.seek(.75)
+        assertEquals(0.0, transport.time, 0.0)
+        assertEquals(setOf(48), transport.expected)
+        assertEquals(listOf(60, 64), transport.sounding().map { it.pitch })
+    }
+
+    @Test fun learnStepsAndSeekingPastLastGateClearPartialAnswersAndClampAtEnds() {
+        val transport = SongTransport(song)
+        transport.configure(PlayMode.Along, setOf(0))
+        transport.seek(0.0)
+        transport.press(64, emptySet(), touch = true)
+        assertEquals(setOf(64), transport.touchKeys)
+        transport.stepForward()
+        assertTrue(transport.touchKeys.isEmpty())
+        assertEquals(1.0, transport.time, 0.0)
+        assertFalse(transport.canStepForward)
+        transport.stepBack()
+        assertEquals(setOf(60, 64), transport.expected)
+        assertFalse(transport.canStepBack)
+        transport.seek(song.duration)
+        assertEquals(setOf(60), transport.expected)
+        assertFalse(transport.finished)
+        transport.press(60, setOf(60))
+        transport.advance(1.0, 1.0)
+        assertTrue(transport.finished)
+        transport.stepBack()
+        assertEquals(1.0, transport.time, 0.0)
+    }
+
+    @Test fun scoreStartsOverAndCannotSeekOrSkipSteps() {
+        val transport = SongTransport(song)
+        transport.configure(PlayMode.Along)
+        transport.seek(.7)
+        transport.configure(PlayMode.Along, alongMode = AlongMode.Score)
+        transport.seek(.7)
+        transport.stepForward()
+        assertEquals(0.0, transport.time, 0.0)
+        assertFalse(transport.playing)
+        transport.toggle()
+        assertEquals(setOf(48, 60, 64), transport.expected)
     }
 
     @Test fun adjacentSamePitchNotesHaveSeparatePlaybackAttacks() {

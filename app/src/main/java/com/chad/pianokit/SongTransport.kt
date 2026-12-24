@@ -1,6 +1,7 @@
 package com.chad.pianokit
 
 internal enum class PlayMode(val label: String) { Listen("Listen"), Along("Play along") }
+internal enum class AlongMode { Learn, Score }
 internal enum class SongPress { Ignored, Expected, Wrong }
 
 internal class SongTransport(val song: PianoSong) {
@@ -15,6 +16,8 @@ internal class SongTransport(val song: PianoSong) {
     private var waiting = false
     private val touched = mutableSetOf<Int>()
     var mode = PlayMode.Listen
+        private set
+    var alongMode = AlongMode.Learn
         private set
     var practiceTracks = song.tracks.keys
         private set
@@ -34,9 +37,16 @@ internal class SongTransport(val song: PianoSong) {
     val expected: Set<Int> get() = if (waiting) gates[next].pitches else emptySet()
     val touchKeys: Set<Int> get() = touched
     val accuracy get() = if (correct + wrong == 0) 0 else 100 * correct / (correct + wrong)
+    val learning get() = mode == PlayMode.Along && alongMode == AlongMode.Learn
+    val scoring get() = mode == PlayMode.Along && alongMode == AlongMode.Score
+    private val previousStep get() = next - 1
+    private val nextStep get() = if (waiting) next + 1 else next
+    val canStepBack get() = learning && previousStep in gates.indices
+    val canStepForward get() = learning && nextStep in gates.indices
 
-    fun configure(mode: PlayMode, tracks: Set<Int> = practiceTracks) {
+    fun configure(mode: PlayMode, tracks: Set<Int> = practiceTracks, alongMode: AlongMode = this.alongMode) {
         this.mode = mode
+        this.alongMode = alongMode
         practiceTracks = tracks
         val map = ArrayList<Gate>()
         for (note in song.notes) {
@@ -69,10 +79,36 @@ internal class SongTransport(val song: PianoSong) {
         elapsed = 0.0
         correct = 0
         wrong = 0
-        seek(0.0)
+        reposition(0.0)
     }
 
     fun seek(to: Double) {
+        if (scoring) return
+        if (!learning || gates.isEmpty()) {
+            reposition(to)
+            return
+        }
+        val index = gates.binarySearchBy(to.coerceIn(0.0, song.duration)) { it.time }
+        jumpToStep((if (index >= 0) index else -index - 1).coerceAtMost(gates.lastIndex))
+    }
+
+    fun stepBack() {
+        if (canStepBack) jumpToStep(previousStep)
+    }
+
+    fun stepForward() {
+        if (canStepForward) jumpToStep(nextStep)
+    }
+
+    private fun jumpToStep(step: Int) {
+        next = step
+        waiting = true
+        playing = true
+        touched.clear()
+        reposition(gates[step].time)
+    }
+
+    private fun reposition(to: Double) {
         time = to.coerceIn(0.0, song.duration)
         cursor = 0
         active.clear()
@@ -82,7 +118,7 @@ internal class SongTransport(val song: PianoSong) {
 
     fun advance(seconds: Double, speed: Double) {
         if (!playing) return
-        if (mode == PlayMode.Along) elapsed += seconds
+        if (scoring) elapsed += seconds
         if (waiting) return
         val target = (time + seconds * speed).coerceAtMost(song.duration)
         val gate = gates.getOrNull(next)
@@ -101,13 +137,13 @@ internal class SongTransport(val song: PianoSong) {
     fun press(pitch: Int, held: Set<Int>, touch: Boolean = false): SongPress {
         if (!playing || !waiting) return SongPress.Ignored
         if (pitch !in expected) {
-            wrong++
+            if (scoring) wrong++
             revision++
             return SongPress.Wrong
         }
         if (touch) touched.add(pitch)
         if (expected.all { it in held || it in touched }) {
-            correct += expected.size
+            if (scoring) correct += expected.size
             touched.clear()
             waiting = false
             next++

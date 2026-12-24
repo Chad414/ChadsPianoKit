@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Split **Play along** into **Learn**, with timeline and chord-step navigation and hand selection, and **Score**, with accuracy and results.
+
 - Moved **Play** directly below Home and replaced synthesized playback with sampled Yamaha C5 grand piano audio, including support for sustain-pedal events in MIDI files.
 
 - Added **Play**: a falling-note piano roll, 12 built-in practice arrangements, a MIDI folder library, adjustable listening speed and seeking, and a play-along mode that waits for notes and chords.
