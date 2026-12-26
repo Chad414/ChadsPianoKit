@@ -122,7 +122,9 @@ private class RollGeometry(song: PianoSong) {
         for (p in range) result[p] = if (isBlack(p)) white.toFloat() else white++ + .5f
     }
     val lit = IntArray(128)
-    val trackColor = song.tracks.keys.withIndex().associate { (i, track) -> track to i % TrackColors.size }
+    val trackColor = if (song.handTracks.isNotEmpty()) {
+        mapOf(song.handTracks.getValue(PianoHand.Right) to 0, song.handTracks.getValue(PianoHand.Left) to 1)
+    } else song.tracks.keys.withIndex().associate { (i, track) -> track to i % TrackColors.size }
     private val ends = DoubleArray(song.notes.size).apply {
         var max = 0.0
         for (i in indices) {

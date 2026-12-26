@@ -53,6 +53,26 @@ class MidiSongTest {
         assertThrows(IllegalArgumentException::class.java) { StandardMidi.parse(midi(data, division = 0xe728), "SMPTE") }
     }
 
+    @Test fun twoPlayableTracksAreAssignedByAveragePitchRegardlessOfTrackOrder() {
+        val tempoOnly = track(0, 0xff, 0x2f, 0)
+        val lower = track(0, 0x90, 42, 80, 0, 80, 80, 96, 42, 0, 0, 80, 0, 0, 0xff, 0x2f, 0)
+        val higher = track(0, 0x90, 62, 80, 0, 64, 80, 96, 62, 0, 0, 64, 0, 0, 0xff, 0x2f, 0)
+        val bassFirst = StandardMidi.parse(midi(tempoOnly, lower, higher), "Bass first")
+        assertEquals(mapOf(1 to "Left hand", 2 to "Right hand"), bassFirst.tracks)
+        assertEquals(mapOf(PianoHand.Left to 1, PianoHand.Right to 2), bassFirst.handTracks)
+        val trebleFirst = StandardMidi.parse(midi(tempoOnly, higher, lower), "Treble first")
+        assertEquals(mapOf(1 to "Right hand", 2 to "Left hand"), trebleFirst.tracks)
+        assertEquals(mapOf(PianoHand.Left to 2, PianoHand.Right to 1), trebleFirst.handTracks)
+    }
+
+    @Test fun threePlayableTracksKeepMidiNamesAndFallbackLabels() {
+        val unnamed = track(0, 0x90, 60, 80, 96, 60, 0, 0, 0xff, 0x2f, 0)
+        val named = track(0, 0xff, 3, 4, 66, 97, 115, 115, *unnamed.map { it.toInt() }.toIntArray())
+        val song = StandardMidi.parse(midi(unnamed, named, unnamed), "Ensemble")
+        assertEquals(mapOf(0 to "Track 1", 1 to "Bass", 2 to "Track 3"), song.tracks)
+        assertTrue(song.handTracks.isEmpty())
+    }
+
     @Test fun sustainUsesChannelEventsAcrossTracksWithoutExtendingVisualNotes() {
         val song = StandardMidi.parse(midi(
             track(0, 0xb0, 64, 127, 96, 64, 127, 96, 64, 0, 0, 0xff, 0x2f, 0),

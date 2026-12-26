@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
@@ -183,9 +184,9 @@ private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val currentSpeed by rememberUpdatedState(speed)
     val hands = remember(song) {
-        val right = song.tracks.entries.singleOrNull { it.value.equals("Right hand", ignoreCase = true) }?.key
-        val left = song.tracks.entries.singleOrNull { it.value.equals("Left hand", ignoreCase = true) }?.key
-        if (song.tracks.size == 2 && right != null && left != null) {
+        val right = song.handTracks[PianoHand.Right]
+        val left = song.handTracks[PianoHand.Left]
+        if (right != null && left != null) {
             listOf("Right" to setOf(right), "Left" to setOf(left), "Both" to song.tracks.keys)
         } else null
     }
@@ -271,34 +272,40 @@ private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
         changeTracks(tracks)
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedButton(onClick = close) { Text("Songs") }
-            Text(song.title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            MidiStatus(midi, disconnected = "No MIDI keyboard")
-        }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PlayMode.entries.forEach { mode ->
-                FilterChip(state.mode == mode, {
-                    if (transport.mode != mode) { transport.configure(mode); sync(cut = true) }
-                }, label = { Text(mode.label) })
-            }
-            if (state.mode == PlayMode.Along && song.tracks.size > 1) {
-                if (state.learning && hands != null) {
-                    ChoiceSegments(hands, state.practiceTracks, ::changeTracks)
-                } else {
-                    OutlinedButton(onClick = { tracksOpen = true }) {
-                        Text(when (val count = state.practiceTracks.size) {
-                            song.tracks.size -> "Practice all tracks"
-                            1 -> "Practice 1 track"
-                            else -> "Practice $count tracks"
-                        })
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(onClick = close) { Text("Songs") }
+                    Text(song.title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PlayMode.entries.forEach { mode ->
+                        FilterChip(state.mode == mode, {
+                            if (transport.mode != mode) { transport.configure(mode); sync(cut = true) }
+                        }, label = { Text(mode.label) })
+                    }
+                    if (state.mode == PlayMode.Along && song.tracks.size > 1) {
+                        if (state.learning && hands != null) {
+                            ChoiceSegments(hands, state.practiceTracks, ::changeTracks)
+                        } else {
+                            OutlinedButton(onClick = { tracksOpen = true }) {
+                                Text(when (val count = state.practiceTracks.size) {
+                                    song.tracks.size -> "Practice all tracks"
+                                    1 -> if (hands != null) song.tracks.getValue(state.practiceTracks.single()) else "Practice 1 track"
+                                    else -> "Practice $count tracks"
+                                })
+                            }
+                        }
                     }
                 }
             }
-            if (midi.playbackAvailable) FilterChip(output, {
-                if (output) { audio.disableOutput(); output = false }
-                else { output = audio.enableOutput(midi); outputError = !output; sync(force = true) }
-            }, label = { Text("USB MIDI out") })
+            Column(horizontalAlignment = Alignment.End, modifier = Modifier.widthIn(max = 280.dp).padding(top = 4.dp)) {
+                MidiStatus(midi, disconnected = "No MIDI keyboard")
+                if (midi.playbackAvailable) FilterChip(output, {
+                    if (output) { audio.disableOutput(); output = false }
+                    else { output = audio.enableOutput(midi); outputError = !output; sync(force = true) }
+                }, label = { Text("USB MIDI out") })
+            }
         }
         if (pianoLoading) Text("Loading grand piano sounds…", color = Muted)
         if (pianoError) Text("Couldn’t load the grand piano sounds.", color = BlueInk)

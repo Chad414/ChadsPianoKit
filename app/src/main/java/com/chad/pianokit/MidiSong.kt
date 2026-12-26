@@ -7,7 +7,15 @@ internal data class SongNote(
 
 internal data class PianoSong(
     val title: String, val notes: List<SongNote>, val tracks: Map<Int, String>, val duration: Double,
-)
+) {
+    val handTracks: Map<PianoHand, Int> = if (tracks.size == 2) {
+        PianoHand.entries.mapNotNull { hand ->
+            tracks.entries.singleOrNull { it.value == hand.label }?.let { hand to it.key }
+        }.toMap().takeIf { it.size == 2 }.orEmpty()
+    } else emptyMap()
+}
+
+internal enum class PianoHand(val label: String) { Right("Right hand"), Left("Left hand") }
 
 internal object StandardMidi {
     const val MAX_BYTES = 8 * 1024 * 1024
@@ -88,6 +96,13 @@ internal object StandardMidi {
             if (notes.size > firstNote) tracks[track] = name.ifBlank { "Track ${track + 1}" }
         }
         require(notes.isNotEmpty()) { "No playable notes in this MIDI file" }
+        if (tracks.size == 2) {
+            val (first, second) = tracks.keys.toList()
+            fun averagePitch(track: Int) = notes.asSequence().filter { it.track == track }.map { it.pitch }.average()
+            val (left, right) = if (averagePitch(first) < averagePitch(second)) first to second else second to first
+            tracks[left] = PianoHand.Left.label
+            tracks[right] = PianoHand.Right.label
+        }
         val timing = TempoMap(ppq, tempos)
         val sustain = pedals.map { Sustain(it, lastTick) }
         val converted = notes.sortedBy { it.start }.map {

@@ -55,7 +55,7 @@ private fun arrangement(title: String, difficulty: Difficulty, bpm: Int, right: 
     val tracks = linkedMapOf<Int, String>()
     listOf(right, left).forEachIndexed { track, part ->
         if (part.isBlank()) return@forEachIndexed
-        tracks[track] = if (track == 0) "Right hand" else "Left hand"
+        tracks[track] = (if (track == 0) PianoHand.Right else PianoHand.Left).label
         var beat = 0.0
         part.trim().split(' ').forEach { token ->
             val pitches = token.substringBefore(':')
