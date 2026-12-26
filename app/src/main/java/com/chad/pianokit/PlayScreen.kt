@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -18,6 +19,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
@@ -41,6 +44,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -211,7 +215,8 @@ private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
         if (force || revision != transport.revision || kotlin.math.abs(timeline - transport.time) >= 0.08) timeline = transport.time
         if (force || revision != transport.revision) {
             revision = transport.revision
-            if (!audio.play(transport.sounding(), cut)) {
+            val notes = transport.sounding()
+            if (!audio.play(notes, if (output) transport.midiOutputNotes(notes, midi.held) else emptyList(), cut)) {
                 output = false
                 outputError = true
             }
@@ -250,6 +255,9 @@ private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
             output = false
         }
     }
+    LaunchedEffect(midi.held) {
+        if (output && transport.mode == PlayMode.Along) sync(force = true)
+    }
     val state = revision.let { transport }
     LaunchedEffect(wrongFlash) {
         if (wrongFlash != null) {
@@ -275,7 +283,9 @@ private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(onClick = close) { Text("Songs") }
+                    IconButton(onClick = close, modifier = Modifier.size(48.dp)) {
+                        Icon(painterResource(R.drawable.ic_back), contentDescription = "Back to songs", tint = BlueInk)
+                    }
                     Text(song.title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

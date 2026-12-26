@@ -139,6 +139,27 @@ class SongTransportTest {
         assertEquals(setOf(48, 60, 64), transport.expected)
     }
 
+    @Test fun midiOutputOmitsPracticeAndOverlappingPitchesInLearnAndScore() {
+        val practice = SongNote(60, 0.0, 1.0, 80, 0)
+        val unison = SongNote(60, 0.0, 1.0, 65, 1, 1)
+        val bass = SongNote(48, 0.0, 1.0, 70, 1, 1)
+        val transport = SongTransport(PianoSong("Unison", listOf(practice, unison, bass), song.tracks, 1.0))
+        for (mode in AlongMode.entries) {
+            transport.configure(PlayMode.Along, setOf(0), mode)
+            transport.toggle()
+            assertEquals(listOf(unison, bass), transport.sounding())
+            assertEquals(listOf(bass), transport.midiOutputNotes(transport.sounding(), emptySet()))
+            transport.press(60, setOf(60))
+            assertEquals(listOf(bass), transport.midiOutputNotes(transport.sounding(), setOf(60)))
+            assertEquals(listOf(unison, bass), transport.midiOutputNotes(transport.sounding(), emptySet()))
+            transport.pause()
+            assertTrue(transport.midiOutputNotes(transport.sounding(), emptySet()).isEmpty())
+        }
+        transport.configure(PlayMode.Listen)
+        transport.toggle()
+        assertEquals(listOf(practice, unison, bass), transport.midiOutputNotes(transport.sounding(), setOf(60)))
+    }
+
     @Test fun adjacentSamePitchNotesHaveSeparatePlaybackAttacks() {
         val first = SongNote(60, 0.0, .5, 80, 0)
         val second = SongNote(60, .5, 1.0, 80, 0)

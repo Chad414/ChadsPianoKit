@@ -13,8 +13,7 @@ internal class SongAudio : Closeable {
     var samples: PianoSamples? = null
     private var piano: PianoStream? = null
     private var port: MidiInputPort? = null
-    private val output = arrayOfNulls<SongNote>(16 * 128)
-    private val desired = arrayOfNulls<SongNote>(output.size)
+    private val output = MidiNoteOutput()
     private val packet = ByteArray(3)
 
     fun enableOutput(midi: PianoMidi): Boolean {
@@ -25,30 +24,21 @@ internal class SongAudio : Closeable {
     fun disableOutput() {
         val target = port ?: return
         try {
-            for (key in output.indices) if (output[key] != null) send(target, key, 0)
+            output.update(emptyList()) { key, velocity -> send(target, key, velocity) }
         } catch (_: IOException) {
         } finally {
             try { target.close() } catch (_: IOException) {}
-            output.fill(null)
+            output.clear()
             port = null
         }
     }
 
-    fun play(notes: List<SongNote>, cut: Boolean = false): Boolean {
+    fun play(notes: List<SongNote>, midiNotes: List<SongNote>, cut: Boolean = false): Boolean {
         if (notes.isNotEmpty()) ensurePiano()
         piano?.play(notes, cut)
         val target = port ?: return true
-        desired.fill(null)
-        for (note in notes) desired[note.channel * 128 + note.pitch] = note
         return try {
-            for (key in output.indices) {
-                val note = desired[key]
-                val previous = output[key]
-                if (note === previous) continue
-                if (previous != null) send(target, key, 0)
-                if (note != null) send(target, key, note.velocity)
-                output[key] = note
-            }
+            output.update(midiNotes, cut) { key, velocity -> send(target, key, velocity) }
             true
         } catch (_: IOException) {
             disableOutput()

@@ -157,6 +157,12 @@ internal class SongTransport(val song: PianoSong) {
             song.notes[index].takeUnless { mode == PlayMode.Along && it.track in practiceTracks }
         }
 
+    fun midiOutputNotes(accompaniment: List<SongNote>, held: Set<Int>): List<SongNote> {
+        if (mode == PlayMode.Listen) return accompaniment
+        val waitingFor = expected
+        return accompaniment.filterNot { it.pitch in waitingFor || it.pitch in held }
+    }
+
     private fun updateNotes() {
         var changed = false
         while (cursor < events.size && events[cursor].time <= time) {
