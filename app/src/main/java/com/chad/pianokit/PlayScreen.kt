@@ -216,7 +216,8 @@ private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
         if (force || revision != transport.revision) {
             revision = transport.revision
             val notes = transport.sounding()
-            if (!audio.play(notes, if (output) transport.midiOutputNotes(notes, midi.held) else emptyList(), cut)) {
+            val midiNotes = if (output) transport.midiOutputNotes(notes, midi.held) else emptyList()
+            if (!audio.play(notes, midiNotes, cut, midi.playbackVolume)) {
                 output = false
                 outputError = true
             }

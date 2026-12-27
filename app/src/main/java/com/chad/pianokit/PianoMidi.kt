@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -24,6 +25,7 @@ internal class PianoMidi(
     private val onDevicesChanged: () -> Unit,
 ) : Closeable {
     private val manager = context.getSystemService(MidiManager::class.java)
+    private val preferences = context.getSharedPreferences("midi_playback", Context.MODE_PRIVATE)
     private val handler = Handler(Looper.getMainLooper())
     private val devices = mutableMapOf<Int, Connection>()
     private val pending = mutableMapOf<Int, Any>()
@@ -40,10 +42,21 @@ internal class PianoMidi(
     var playbackAvailable by mutableStateOf(false)
         private set
     var playbackRequested by mutableStateOf(false)
+    var playbackVolume by mutableIntStateOf(
+        preferences.getInt("volume", DEFAULT_MIDI_OUT_VOLUME).coerceIn(MIDI_OUT_VOLUME_RANGE),
+    )
+        private set
     var lastPressTime by mutableLongStateOf(0L)
         private set
 
     val supported: Boolean get() = manager != null
+
+    fun changePlaybackVolume(percent: Int) {
+        if (percent == playbackVolume) return
+        require(percent in MIDI_OUT_VOLUME_RANGE)
+        playbackVolume = percent
+        preferences.edit().putInt("volume", percent).apply()
+    }
 
     fun openPlaybackPort(): MidiInputPort? = devices.values.firstNotNullOfOrNull { connection ->
         val device = connection.device

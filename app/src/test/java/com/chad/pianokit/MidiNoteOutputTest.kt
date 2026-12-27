@@ -4,6 +4,23 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class MidiNoteOutputTest {
+    @Test fun volumeScalesNoteOnsWithoutChangingNoteOffsOrRetriggeringHeldNotes() {
+        val output = MidiNoteOutput()
+        val notes = listOf(SongNote(60, 0.0, 1.0, 127, 0), SongNote(64, 0.0, 1.0, 1, 1))
+        val messages = mutableListOf<Pair<Int, Int>>()
+        val send: (Int, Int) -> Unit = { key, velocity -> messages.add(key to velocity) }
+        output.update(notes, volume = 50, send = send)
+        assertEquals(listOf(60 to 64, 64 to 1), messages)
+        messages.clear()
+        output.update(notes, volume = 10, send = send)
+        assertEquals(emptyList<Pair<Int, Int>>(), messages)
+        output.update(emptyList(), volume = 10, send = send)
+        assertEquals(listOf(60 to 0, 64 to 0), messages)
+        messages.clear()
+        output.update(notes, volume = 10, send = send)
+        assertEquals(listOf(60 to 13, 64 to 1), messages)
+    }
+
     @Test fun cutSendsAllNoteOffsBeforeRestartingEvenAnIdenticalSustainedNote() {
         val output = MidiNoteOutput()
         val bass = SongNote(48, 0.0, 2.0, 75, 1, 1)

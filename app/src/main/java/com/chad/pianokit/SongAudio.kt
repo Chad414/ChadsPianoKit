@@ -33,12 +33,12 @@ internal class SongAudio : Closeable {
         }
     }
 
-    fun play(notes: List<SongNote>, midiNotes: List<SongNote>, cut: Boolean = false): Boolean {
+    fun play(notes: List<SongNote>, midiNotes: List<SongNote>, cut: Boolean, midiOutVolume: Int): Boolean {
         if (notes.isNotEmpty()) ensurePiano()
         piano?.play(notes, cut)
         val target = port ?: return true
         return try {
-            output.update(midiNotes, cut) { key, velocity -> send(target, key, velocity) }
+            output.update(midiNotes, cut, midiOutVolume) { key, velocity -> send(target, key, velocity) }
             true
         } catch (_: IOException) {
             disableOutput()

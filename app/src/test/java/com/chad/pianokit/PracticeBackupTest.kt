@@ -16,12 +16,18 @@ class PracticeBackupTest {
         ),
         ScaleSelection(3, ScaleType.Major),
         ReadingHistory(ReadingLevel.GrandStaff, mapOf(ReadingLevel.GrandStaff to ReadingBest(9, 6, 4)), mapOf(60 to 3)),
+        midiOutVolume = 65,
     )
 
     @Test fun backupRoundTripsAllPersistentUserData() {
         assertEquals(backup, PracticeBackup.decode(backup.encode()))
         val empty = backup.copy(history = PracticeHistory(emptyMap(), null))
         assertEquals(empty, PracticeBackup.decode(empty.encode()))
+    }
+
+    @Test fun olderBackupsWithoutMidiOutVolumeStillDecode() {
+        val legacy = org.json.JSONObject(backup.encode()).apply { remove("midiOutVolume") }
+        assertEquals(backup.copy(midiOutVolume = null), PracticeBackup.decode(legacy.toString()))
     }
 
     @Test fun malformedOrUnrecognizedFilesAreRejected() {
@@ -38,6 +44,7 @@ class PracticeBackupTest {
         assertInvalid("95000,128", "-1,128")
         assertInvalid("9,6,4", "9,6,7")
         assertInvalid("\"60\":3", "\"60\":13")
+        assertInvalid("\"midiOutVolume\":65", "\"midiOutVolume\":9")
         assertThrows(DateTimeException::class.java) {
             PracticeBackup.decode(backup.encode().replace("2026-12-22\":[", "2026-02-31\":["))
         }

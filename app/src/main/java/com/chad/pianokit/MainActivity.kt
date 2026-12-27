@@ -181,21 +181,24 @@ private fun PianoKit(midi: PianoMidi, practice: PracticeStore) {
                 }
             }
             Column(Modifier.weight(1f).fillMaxSize()) {
-                Row(
-                    Modifier.fillMaxWidth().background(CardPaper).padding(horizontal = 24.dp, vertical = 13.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Chad's Piano Kit", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    if (rail) {
-                        Text("PIANO PRACTICE COMPANION", color = Muted, fontSize = 11.sp, letterSpacing = 1.7.sp)
-                    } else {
-                        IconButton(onClick = { active = Tab.Settings.ordinal }) {
-                            TabIcon(Tab.Settings, contentDescription = Tab.Settings.label)
+                val playingTab = active == Tab.Play.ordinal
+                if (!playingTab) {
+                    Row(
+                        Modifier.fillMaxWidth().background(CardPaper).padding(horizontal = 24.dp, vertical = 13.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Chad's Piano Kit", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        if (rail) {
+                            Text("PIANO PRACTICE COMPANION", color = Muted, fontSize = 11.sp, letterSpacing = 1.7.sp)
+                        } else {
+                            IconButton(onClick = { active = Tab.Settings.ordinal }) {
+                                TabIcon(Tab.Settings, contentDescription = Tab.Settings.label)
+                            }
                         }
                     }
+                    HorizontalDivider(color = Line)
                 }
-                HorizontalDivider(color = Line)
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                     holder.SaveableStateProvider(active) {
                         when (Tab.entries[active]) {
@@ -205,7 +208,7 @@ private fun PianoKit(midi: PianoMidi, practice: PracticeStore) {
                             Tab.SightReading -> SightReadingScreen(midi)
                             Tab.Reference -> CheatSheet()
                             Tab.Tuner -> TunerScreen()
-                            Tab.Settings -> SettingsScreen(practice)
+                            Tab.Settings -> SettingsScreen(practice, midi)
                             Tab.Play -> PlayScreen(midi) { active = Tab.Settings.ordinal }
                         }
                     }
@@ -216,6 +219,12 @@ private fun PianoKit(midi: PianoMidi, practice: PracticeStore) {
                             NavigationBarItem(
                                 selected = active == tab.ordinal, onClick = { active = tab.ordinal },
                                 icon = { TabIcon(tab) }, label = { Text(tab.label, fontSize = 10.sp) },
+                            )
+                        }
+                        if (playingTab) {
+                            NavigationBarItem(
+                                selected = false, onClick = { active = Tab.Settings.ordinal },
+                                icon = { TabIcon(Tab.Settings, contentDescription = Tab.Settings.label) },
                             )
                         }
                     }

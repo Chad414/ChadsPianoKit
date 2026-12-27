@@ -18,6 +18,7 @@ internal data class PracticeBackup(
     val history: PracticeHistory,
     val scale: ScaleSelection,
     val reading: ReadingHistory,
+    val midiOutVolume: Int? = null,
 ) {
     fun encode(): String {
         val best = JSONObject()
@@ -32,6 +33,7 @@ internal data class PracticeBackup(
             .put("practice", history.toJson())
             .put("scale", JSONObject().put("root", scale.root).put("type", scale.type.name))
             .put("reading", JSONObject().put("level", reading.level.name).put("best", best).put("misses", misses))
+            .put("midiOutVolume", midiOutVolume)
             .toString()
     }
 
@@ -65,6 +67,7 @@ internal data class PracticeBackup(
                         pitch to misses.get(key).integer(1..12)
                     },
                 ),
+                if (json.has("midiOutVolume")) json.get("midiOutVolume").integer(MIDI_OUT_VOLUME_RANGE) else null,
             )
         }
     }
