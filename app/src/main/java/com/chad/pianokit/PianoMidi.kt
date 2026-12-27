@@ -49,6 +49,7 @@ internal class PianoMidi(
         private set
     var playbackRequested by mutableStateOf(false)
     var listenRepeat by mutableStateOf(ListenRepeat.Off)
+    var listenShuffle by mutableStateOf(false)
     var expandedMidiFolders by mutableStateOf(emptySet<String>())
     var options by mutableStateOf(PianoPreferences(
         preferences.getInt("tablet_volume", 100),

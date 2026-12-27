@@ -24,6 +24,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
@@ -89,16 +90,20 @@ internal fun PlayScreen(midi: PianoMidi, openSettings: () -> Unit) {
     var files by remember { mutableStateOf(emptyList<UserMidi>()) }
     val groups = remember(files) { groupMidiFiles(files) }
     var playlistError by remember { mutableStateOf<String?>(null) }
+    var shuffleRemaining by remember { mutableStateOf<List<UserMidi>?>(null) }
     val current = selection
     if (current != null) {
         val file = current.file
         var speed by remember { mutableDoubleStateOf(1.0) }
-        val playNext: suspend () -> Unit = next@{
+        val playNext: suspend (Boolean, ListenRepeat) -> Unit = next@{ shuffle, repeat ->
             if (file != null) {
                 playlistError = null
                 val playlist = groupRepeatOrder(groups, file)
+                val candidates = if (shuffle) shuffleOrder(playlist, file, shuffleRemaining, repeat == ListenRepeat.All)
+                    else playlist
+                if (shuffle && candidates.isEmpty()) return@next
                 val next = withContext(Dispatchers.IO) {
-                    playlist.firstNotNullOfOrNull { candidate ->
+                    candidates.firstNotNullOfOrNull { candidate ->
                         try {
                             PlaySelection(library.load(candidate), candidate, autoplay = true)
                         } catch (cancelled: CancellationException) {
@@ -109,12 +114,21 @@ internal fun PlayScreen(midi: PianoMidi, openSettings: () -> Unit) {
                     }
                 }
                 if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return@next
-                if (next != null) selection = next
-                else playlistError = "Couldn’t play the next MIDI file. Check the folder and refresh."
+                if (next != null) {
+                    if (shuffle) shuffleRemaining = candidates.dropWhile { it != next.file }.drop(1)
+                    selection = next
+                } else playlistError = "Couldn’t play the next MIDI file. Check the folder and refresh."
             }
         }
         key(current) {
-            SongPlayer(current, midi, playlistError, speed, { speed = it }, close = { selection = null; playlistError = null }, playNext)
+            SongPlayer(current, midi, playlistError, speed, { speed = it }, close = {
+                selection = null
+                playlistError = null
+                shuffleRemaining = null
+            }, changeShuffle = {
+                midi.listenShuffle = it
+                shuffleRemaining = null
+            }, playNext = playNext)
         }
         return
     }
@@ -261,7 +275,8 @@ private fun SongPlayer(
     speed: Double,
     changeSpeed: (Double) -> Unit,
     close: () -> Unit,
-    playNext: suspend () -> Unit,
+    changeShuffle: (Boolean) -> Unit,
+    playNext: suspend (Boolean, ListenRepeat) -> Unit,
 ) {
     val song = selection.song
     val transport = remember { SongTransport(song).apply { if (selection.autoplay) toggle() } }
@@ -286,6 +301,8 @@ private fun SongPlayer(
     val userMidi = selection.file != null
     val repeat = midi.listenRepeat.forSong(userMidi)
     val currentRepeat by rememberUpdatedState(repeat)
+    val shuffle = userMidi && midi.listenShuffle
+    val currentShuffle by rememberUpdatedState(shuffle)
     val nextSong by rememberUpdatedState(playNext)
     val hands = remember(song) {
         val right = song.handTracks[PianoHand.Right]
@@ -372,8 +389,10 @@ private fun SongPlayer(
         if (output && transport.mode == PlayMode.Along) sync(force = true)
     }
     val state = revision.let { transport }
-    LaunchedEffect(advancing, state.mode, repeat, transport) {
-        if (advancing && state.mode == PlayMode.Listen && repeat == ListenRepeat.All) nextSong()
+    LaunchedEffect(advancing, state.mode, repeat, shuffle, transport) {
+        if (advancing && state.mode == PlayMode.Listen &&
+            (repeat == ListenRepeat.All || repeat == ListenRepeat.Off && shuffle)
+        ) nextSong(shuffle, repeat)
         advancing = false
     }
     LaunchedEffect(wrongFlash) {
@@ -400,7 +419,10 @@ private fun SongPlayer(
                         sync(cut = true)
                         advancing = true
                     }
-                    ListenRepeat.Off -> sync()
+                    ListenRepeat.Off -> {
+                        sync(cut = currentShuffle)
+                        advancing = currentShuffle
+                    }
                 }
             } else sync()
         }
@@ -508,6 +530,18 @@ private fun SongPlayer(
                         contentDescription = repeat.label,
                         modifier = if (repeat == ListenRepeat.Off) Modifier else Modifier.clip(CircleShape).background(CardPaper),
                         tint = if (repeat == ListenRepeat.Off) Muted else BlueInk)
+                }
+                IconToggleButton(
+                    checked = shuffle, onCheckedChange = changeShuffle, enabled = userMidi,
+                    modifier = Modifier.semantics { contentDescription = "Shuffle" },
+                ) {
+                    Icon(painterResource(R.drawable.ic_shuffle), contentDescription = null,
+                        modifier = if (shuffle) Modifier.clip(CircleShape).background(CardPaper) else Modifier,
+                        tint = when {
+                            !userMidi -> Muted.copy(alpha = .38f)
+                            shuffle -> BlueInk
+                            else -> Muted
+                        })
                 }
             }
             if (state.mode == PlayMode.Along) {
