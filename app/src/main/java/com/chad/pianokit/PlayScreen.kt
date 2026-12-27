@@ -222,8 +222,8 @@ private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
             }
         }
     }
-    fun press(pitch: Int, held: Set<Int>, touch: Boolean = false) {
-        if (transport.press(pitch, held, touch) == SongPress.Wrong) wrongFlash = WrongKeyFlash(pitch)
+    fun press(pitch: Int, touch: Boolean = false) {
+        if (transport.press(pitch, touch) == SongPress.Wrong) wrongFlash = WrongKeyFlash(pitch)
         sync()
     }
     fun changeTracks(tracks: Set<Int>) {
@@ -242,17 +242,22 @@ private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
             if (event == Lifecycle.Event.ON_STOP) { transport.pause(); sync(force = true, cut = true) }
         }
         lifecycle.addObserver(observer)
-        val unsubscribe = midi.listenForPresses { pitch -> press(pitch, midi.held) }
+        val unsubscribe = midi.listenForPresses { pitch -> press(pitch) }
         onDispose {
             unsubscribe()
             lifecycle.removeObserver(observer)
             audio.close()
         }
     }
-    LaunchedEffect(midi.playbackAvailable) {
-        if (!midi.playbackAvailable && output) {
+    LaunchedEffect(midi.playbackAvailable, midi.playbackRequested, audio) {
+        if (midi.playbackAvailable && midi.playbackRequested) {
+            output = audio.enableOutput(midi)
+            outputError = !output
+            sync(force = true)
+        } else {
             audio.disableOutput()
             output = false
+            outputError = false
         }
     }
     LaunchedEffect(midi.held) {
@@ -311,9 +316,8 @@ private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
             }
             Column(horizontalAlignment = Alignment.End, modifier = Modifier.widthIn(max = 280.dp).padding(top = 4.dp)) {
                 MidiStatus(midi, disconnected = "No MIDI keyboard")
-                if (midi.playbackAvailable) FilterChip(output, {
-                    if (output) { audio.disableOutput(); output = false }
-                    else { output = audio.enableOutput(midi); outputError = !output; sync(force = true) }
+                if (midi.playbackAvailable) FilterChip(midi.playbackRequested, {
+                    midi.playbackRequested = !midi.playbackRequested
                 }, label = { Text("USB MIDI out") })
             }
         }
@@ -325,7 +329,7 @@ private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
             wrongFlash?.pitch, Modifier.weight(1f).fillMaxWidth(),
         ) { pitch ->
             if (transport.mode == PlayMode.Along) audio.preview(pitch)
-            press(pitch, emptySet(), touch = true)
+            press(pitch, touch = true)
         }
         if (!state.scoring) {
             val sliderTime = scrubPosition ?: timeline.toFloat()

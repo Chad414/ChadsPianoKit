@@ -39,6 +39,7 @@ internal class PianoMidi(
         private set
     var playbackAvailable by mutableStateOf(false)
         private set
+    var playbackRequested by mutableStateOf(false)
     var lastPressTime by mutableLongStateOf(0L)
         private set
 

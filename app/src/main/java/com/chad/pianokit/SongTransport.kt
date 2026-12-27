@@ -4,6 +4,9 @@ internal enum class PlayMode(val label: String) { Listen("Listen"), Along("Play 
 internal enum class AlongMode { Learn, Score }
 internal enum class SongPress { Ignored, Expected, Wrong }
 
+private const val EARLY_NOTE_WINDOW = 0.4
+private const val CHORD_TIME_TOLERANCE = 0.000001
+
 internal class SongTransport(val song: PianoSong) {
     private data class Event(val time: Double, val index: Int, val on: Boolean)
     private data class Gate(val time: Double, val pitches: MutableSet<Int>)
@@ -14,6 +17,7 @@ internal class SongTransport(val song: PianoSong) {
     private var gates = emptyList<Gate>()
     private var next = 0
     private var waiting = false
+    private val accepted = mutableSetOf<Int>()
     private val touched = mutableSetOf<Int>()
     var mode = PlayMode.Listen
         private set
@@ -52,7 +56,7 @@ internal class SongTransport(val song: PianoSong) {
         for (note in song.notes) {
             if (mode != PlayMode.Along || note.track !in tracks) continue
             val last = map.lastOrNull()
-            if (last != null && note.start - last.time < 0.000001) {
+            if (last != null && note.start - last.time < CHORD_TIME_TOLERANCE) {
                 last.pitches.add(note.pitch)
             } else map.add(Gate(note.start, mutableSetOf(note.pitch)))
         }
@@ -62,20 +66,28 @@ internal class SongTransport(val song: PianoSong) {
 
     fun toggle() {
         if (finished) restart()
-        playing = !playing
-        if (playing) advance(0.0, 1.0)
+        if (playing) {
+            pause()
+            return
+        }
+        playing = true
+        advance(0.0, 1.0)
         revision++
     }
 
     fun pause() {
-        if (playing) { playing = false; revision++ }
+        if (playing) {
+            playing = false
+            clearAnswer()
+            revision++
+        }
     }
 
     fun restart() {
         playing = false
         waiting = false
         next = 0
-        touched.clear()
+        clearAnswer()
         elapsed = 0.0
         correct = 0
         wrong = 0
@@ -104,7 +116,7 @@ internal class SongTransport(val song: PianoSong) {
         next = step
         waiting = true
         playing = true
-        touched.clear()
+        clearAnswer()
         reposition(gates[step].time)
     }
 
@@ -125,7 +137,8 @@ internal class SongTransport(val song: PianoSong) {
         if (gate != null && target >= gate.time) {
             time = gate.time
             waiting = true
-            touched.clear()
+            completeGateIfReady(gate)
+            revision++
         } else {
             time = target
             if (finished) playing = false
@@ -134,28 +147,44 @@ internal class SongTransport(val song: PianoSong) {
         if (finished) revision++
     }
 
-    fun press(pitch: Int, held: Set<Int>, touch: Boolean = false): SongPress {
-        if (!playing || !waiting) return SongPress.Ignored
-        if (pitch !in expected) {
+    fun press(pitch: Int, touch: Boolean = false): SongPress {
+        val gate = gates.getOrNull(next) ?: return SongPress.Ignored
+        if (!playing || (!waiting && gate.time - time > EARLY_NOTE_WINDOW + CHORD_TIME_TOLERANCE)) return SongPress.Ignored
+        if (pitch !in gate.pitches) {
+            if (!waiting) return SongPress.Ignored
             if (scoring) wrong++
             revision++
             return SongPress.Wrong
         }
+        accepted.add(pitch)
         if (touch) touched.add(pitch)
-        if (expected.all { it in held || it in touched }) {
-            if (scoring) correct += expected.size
-            touched.clear()
-            waiting = false
-            next++
-        }
+        if (waiting) completeGateIfReady(gate)
         revision++
         return SongPress.Expected
     }
 
-    fun sounding(): List<SongNote> =
-        if (!playing) emptyList() else active.mapNotNull { index ->
-            song.notes[index].takeUnless { mode == PlayMode.Along && it.track in practiceTracks }
+    private fun completeGateIfReady(gate: Gate) {
+        if (!accepted.containsAll(gate.pitches)) return
+        if (scoring) correct += gate.pitches.size
+        clearAnswer()
+        waiting = false
+        next++
+    }
+
+    private fun clearAnswer() {
+        accepted.clear()
+        touched.clear()
+    }
+
+    fun sounding(): List<SongNote> {
+        if (!playing) return emptyList()
+        val waitingAt = if (waiting) gates[next].time else null
+        return active.mapNotNull { index ->
+            song.notes[index].takeUnless {
+                mode == PlayMode.Along && (it.track in practiceTracks || (waitingAt != null && it.start >= waitingAt))
+            }
         }
+    }
 
     fun midiOutputNotes(accompaniment: List<SongNote>, held: Set<Int>): List<SongNote> {
         if (mode == PlayMode.Listen) return accompaniment
