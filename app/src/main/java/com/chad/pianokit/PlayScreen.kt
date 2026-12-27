@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
@@ -47,6 +48,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
@@ -54,6 +56,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -83,6 +86,7 @@ internal fun PlayScreen(midi: PianoMidi, openSettings: () -> Unit) {
     val library = remember(context) { MidiLibrary(context) }
     var selection by remember { mutableStateOf<PlaySelection?>(null) }
     var files by remember { mutableStateOf(emptyList<UserMidi>()) }
+    val groups = remember(files) { groupMidiFiles(files) }
     var playlistError by remember { mutableStateOf<String?>(null) }
     val current = selection
     if (current != null) {
@@ -91,11 +95,11 @@ internal fun PlayScreen(midi: PianoMidi, openSettings: () -> Unit) {
         val playNext: suspend () -> Unit = next@{
             if (file != null) {
                 playlistError = null
-                val playlist = files.filter { it.duration != null || it == file }
+                val playlist = groupRepeatOrder(groups, file)
                 val next = withContext(Dispatchers.IO) {
-                    repeatOrder(playlist, file).firstNotNullOfOrNull { candidate ->
+                    playlist.firstNotNullOfOrNull { candidate ->
                         try {
-                            PlaySelection(library.load(candidate.uri, candidate.name), candidate, autoplay = true)
+                            PlaySelection(library.load(candidate), candidate, autoplay = true)
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (_: Exception) {
@@ -160,22 +164,34 @@ internal fun PlayScreen(midi: PianoMidi, openSettings: () -> Unit) {
             if (status != null) Text(status, color = Muted, modifier = Modifier.padding(bottom = 4.dp))
             if (songError != null) Text(songError.orEmpty(), color = BlueInk)
         }
-        items(files, key = { it.uri.toString() }) { file ->
-            SongRow(file.name, file.duration?.let { "${songTime(it)} · ${trackCount(file.tracks ?: 0)}" } ?: "Unsupported or unreadable MIDI", !opening) {
-                opening = true
-                songError = null
-                scope.launch {
-                    try {
-                        selection = PlaySelection(withContext(Dispatchers.IO) { library.load(file.uri, file.name) }, file)
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        songError = "Couldn’t play ${file.name}. Use a format 0 or 1 MIDI with PPQ timing."
-                    } finally {
-                        opening = false
-                    }
+        val openFile: (UserMidi) -> Unit = { file ->
+            opening = true
+            songError = null
+            scope.launch {
+                try {
+                    val loaded = withContext(Dispatchers.IO) { library.load(file) }
+                    file.folder?.let { midi.expandedMidiFolders += it.id }
+                    selection = PlaySelection(loaded, file)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    songError = "Couldn’t play ${file.name}. Use a format 0 or 1 MIDI with PPQ timing."
+                } finally {
+                    opening = false
                 }
             }
+        }
+        userMidiRows(groups[null].orEmpty(), !opening, openFile)
+        for ((folderGroup, songs) in groups) {
+            if (folderGroup == null) continue
+            val expanded = folderGroup.id in midi.expandedMidiFolders
+            item(key = "folder:${folderGroup.id}") {
+                MidiFolderRow(folderGroup.name, songs.size, expanded) {
+                    if (expanded) midi.expandedMidiFolders -= folderGroup.id
+                    else midi.expandedMidiFolders += folderGroup.id
+                }
+            }
+            if (expanded) userMidiRows(songs, !opening, openFile)
         }
         item {
             Text("Built-in", style = MaterialTheme.typography.titleLarge)
@@ -197,11 +213,39 @@ internal fun PlayScreen(midi: PianoMidi, openSettings: () -> Unit) {
 
 private fun trackCount(n: Int) = "$n playable " + if (n == 1) "track" else "tracks"
 
+private fun LazyListScope.userMidiRows(files: List<UserMidi>, enabled: Boolean, open: (UserMidi) -> Unit) {
+    items(files, key = { it.uri }) { file ->
+        val detail = file.duration?.let { "${songTime(it)} · ${trackCount(file.tracks ?: 0)}" } ?: "Unsupported or unreadable MIDI"
+        SongRow(file.name, detail, enabled, file.subpath) { open(file) }
+    }
+}
+
 @Composable
-private fun SongRow(title: String, detail: String, enabled: Boolean, open: () -> Unit) {
+private fun MidiFolderRow(name: String, count: Int, expanded: Boolean, toggle: () -> Unit) {
+    Panel(
+        Modifier.fillMaxWidth().clickable(onClick = toggle)
+            .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" },
+        contentPadding = 10.dp,
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(painterResource(R.drawable.ic_midi_folder), contentDescription = null, tint = BlueInk)
+            Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Text("$count " + if (count == 1) "file" else "files", color = Muted)
+            Icon(painterResource(R.drawable.ic_expand_more), contentDescription = null,
+                modifier = Modifier.rotate(if (expanded) 180f else 0f), tint = Muted)
+        }
+    }
+}
+
+@Composable
+private fun SongRow(title: String, detail: String, enabled: Boolean, subpath: String = "", open: () -> Unit) {
     Panel(Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = open), contentPadding = 10.dp) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (subpath.isNotEmpty()) Text(subpath, color = Muted, style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             Text(detail, color = Muted, style = MaterialTheme.typography.bodyMedium)
         }
     }
