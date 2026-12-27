@@ -35,6 +35,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableDoubleStateOf
@@ -265,6 +266,8 @@ private fun SongPlayer(
     val song = selection.song
     val transport = remember { SongTransport(song).apply { if (selection.autoplay) toggle() } }
     val audio = remember { SongAudio() }
+    val options = midi.options
+    SideEffect { audio.tabletVolume = options.tabletVolume }
     val assets = LocalContext.current.assets
     var pianoLoading by remember { mutableStateOf(true) }
     var pianoError by remember { mutableStateOf(false) }
@@ -354,12 +357,12 @@ private fun SongPlayer(
             audio.close()
         }
     }
-    LaunchedEffect(midi.playbackAvailable, midi.playbackRequested, audio) {
+    LaunchedEffect(midi.outputDeviceIds, midi.playbackRequested, audio) {
+        audio.disableOutput()
         if (midi.playbackAvailable && midi.playbackRequested) {
             output = audio.enableOutput(midi)
             outputError = !output
         } else {
-            audio.disableOutput()
             output = false
             outputError = false
         }
@@ -449,7 +452,7 @@ private fun SongPlayer(
         if (playlistError != null) Text(playlistError, color = BlueInk)
         PianoRoll(
             song, position, midi.held, state.expected, state.touchKeys.toSet(),
-            wrongFlash?.pitch, Modifier.weight(1f).fillMaxWidth(),
+            wrongFlash?.pitch, options.rollNames, options.spelling, Modifier.weight(1f).fillMaxWidth(),
         ) { pitch ->
             if (transport.mode == PlayMode.Along) audio.preview(pitch)
             press(pitch, touch = true)
@@ -477,7 +480,7 @@ private fun SongPlayer(
             val expected = state.expected
             val cue = when {
                 state.finished -> if (state.scoring) "Results" else "End of song"
-                expected.isNotEmpty() -> "Waiting for " + expected.sorted().joinToString(" + ") { "${chromaticNames[pitchClass(it)]}${it / 12 - 1}" }
+                expected.isNotEmpty() -> "Waiting for " + expected.sorted().joinToString(" + ") { pitchName(it, options.spelling) + octave(it) }
                 state.playing -> "Follow the falling notes"
                 state.learning -> null
                 else -> "Start to play along"

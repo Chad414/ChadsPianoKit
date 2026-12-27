@@ -25,6 +25,10 @@ class PracticeBackupTest {
         assertEquals(empty, PracticeBackup.decode(empty.encode()))
         val boosted = backup.copy(midiOutVolume = 200)
         assertEquals(boosted, PracticeBackup.decode(boosted.encode()))
+        val configured = backup.copy(options = PianoPreferences(35, true, NoteSpelling.Flats, 25, "input", "output"))
+        assertEquals(configured, PracticeBackup.decode(configured.encode()))
+        val defaults = backup.copy(options = PianoPreferences())
+        assertEquals(defaults, PracticeBackup.decode(defaults.encode()))
     }
 
     @Test fun olderBackupsWithoutMidiOutVolumeStillDecode() {

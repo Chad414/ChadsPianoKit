@@ -56,7 +56,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun TunerScreen() {
+internal fun TunerScreen(spelling: NoteSpelling) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var requested by remember { mutableStateOf(false) }
@@ -97,7 +97,7 @@ internal fun TunerScreen() {
                     else -> "SHARP"
                 }
                 Text(status, color = BlueInk, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 1.5.sp)
-                Text(note?.name ?: "—", style = MaterialTheme.typography.headlineLarge)
+                Text(note?.let { pitchName(it.midi, spelling) + octave(it.midi) } ?: "—", style = MaterialTheme.typography.headlineLarge)
                 Text(
                     if (detectedHz == null || note == null) "— Hz  ·  — cents"
                     else String.format(Locale.getDefault(), "%.1f Hz  ·  %+.0f cents", detectedHz, note.cents),

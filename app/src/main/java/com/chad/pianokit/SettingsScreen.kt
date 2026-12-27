@@ -5,14 +5,19 @@ import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -68,7 +73,7 @@ internal fun SettingsScreen(practice: PracticeStore, midi: PianoMidi) {
         if (uri != null) {
             busy = true
             scope.launch {
-                val snapshot = PracticeBackup(practice.history(), practice.scale, progress.history(), midi.playbackVolume)
+                val snapshot = PracticeBackup(practice.history(), practice.scale, progress.history(), midi.playbackVolume, midi.options)
                 message = try {
                     withContext(Dispatchers.IO) {
                         val bytes = snapshot.encode().encodeToByteArray()
@@ -118,7 +123,9 @@ internal fun SettingsScreen(practice: PracticeStore, midi: PianoMidi) {
             onDismissRequest = { pending = null },
             title = { Text("Replace current data?") },
             text = {
-                Text(if (snapshot.midiOutVolume != null) {
+                Text(if (snapshot.options != null) {
+                    "This backup will replace your practice history, sight-reading progress, last selected scale, and saved preferences. It won’t merge them."
+                } else if (snapshot.midiOutVolume != null) {
                     "This backup will replace your practice history, sight-reading progress, last selected scale, and MIDI out volume. It won’t merge them."
                 } else {
                     "This backup will replace your practice history, sight-reading progress, and last selected scale. It won’t merge them."
@@ -129,6 +136,7 @@ internal fun SettingsScreen(practice: PracticeStore, midi: PianoMidi) {
                     practice.restore(snapshot.history, snapshot.scale)
                     progress.restore(snapshot.reading)
                     snapshot.midiOutVolume?.let(midi::changePlaybackVolume)
+                    snapshot.options?.let(midi::updateOptions)
                     pending = null
                     message = "Backup restored."
                 }) { Text("Replace data") }
@@ -144,6 +152,58 @@ internal fun SettingsScreen(practice: PracticeStore, midi: PianoMidi) {
     }
 
     Page("YOUR APP", "Settings", "Manage your saved piano practice data.") {
+        val options = midi.options
+        Panel(Modifier.fillMaxWidth()) {
+            Text("Playback & display", style = MaterialTheme.typography.titleLarge)
+            Text("Tablet piano volume · ${options.tabletVolume}%")
+            Slider(
+                value = options.tabletVolume.toFloat(),
+                onValueChange = { midi.updateOptions(options.copy(tabletVolume = it.roundToInt())) },
+                valueRange = 0f..100f,
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Tablet piano volume" },
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Note names on piano roll keys")
+                Switch(options.rollNames, { midi.updateOptions(options.copy(rollNames = it)) },
+                    Modifier.semantics { contentDescription = "Note names on piano roll keys" })
+            }
+            Text("Accidental spelling")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NoteSpelling.entries.forEach { spelling ->
+                    FilterChip(options.spelling == spelling, { midi.updateOptions(options.copy(spelling = spelling)) },
+                        label = { Text(when (spelling) {
+                            NoteSpelling.Mixed -> "Default"
+                            NoteSpelling.Sharps -> "Sharps (♯)"
+                            NoteSpelling.Flats -> "Flats (♭)"
+                        }) })
+                }
+            }
+        }
+        Panel(Modifier.fillMaxWidth()) {
+            Text("Practice", style = MaterialTheme.typography.titleLarge)
+            var chooseGoal by remember { mutableStateOf(false) }
+            val goal = if (options.goalMinutes == 0) "Off" else "${options.goalMinutes} min"
+            OutlinedButton(onClick = { chooseGoal = true }) { Text("Daily practice goal · $goal") }
+            DropdownMenu(chooseGoal, { chooseGoal = false }) {
+                (0..120 step 5).forEach { minutes ->
+                    DropdownMenuItem(text = { Text(if (minutes == 0) "Off" else "$minutes min") }, onClick = {
+                        midi.updateOptions(options.copy(goalMinutes = minutes))
+                        chooseGoal = false
+                    })
+                }
+            }
+        }
+        if ((midi.inputChoices + midi.outputChoices).distinctBy { it.key }.size > 1) {
+            Panel(Modifier.fillMaxWidth()) {
+                Text("USB MIDI devices", style = MaterialTheme.typography.titleLarge)
+                if (midi.inputChoices.isNotEmpty()) MidiDevicePicker("MIDI input", midi.inputChoices, options.midiInput) {
+                    midi.updateOptions(options.copy(midiInput = it))
+                }
+                if (midi.outputChoices.isNotEmpty()) MidiDevicePicker("MIDI output", midi.outputChoices, options.midiOutput) {
+                    midi.updateOptions(options.copy(midiOutput = it))
+                }
+            }
+        }
         Panel(Modifier.fillMaxWidth()) {
             Text("MIDI folder", style = MaterialTheme.typography.titleLarge)
             Text(folder ?: "No folder selected. Choose a folder for your MIDI files in Play.", color = Muted)
@@ -172,7 +232,7 @@ internal fun SettingsScreen(practice: PracticeStore, midi: PianoMidi) {
         }
         Panel(Modifier.fillMaxWidth()) {
             Text("Backup & restore", style = MaterialTheme.typography.titleLarge)
-            Text("Save your practice history, streak, sight-reading progress, last selected scale, and MIDI out volume to a file, or restore them from a backup.", color = Muted)
+            Text("Save or restore practice history, sight-reading progress, your last selected scale, and preferences.", color = Muted)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(enabled = !busy, onClick = {
                     export.launch("chads-piano-kit-backup-${LocalDate.now()}.json")
@@ -188,6 +248,21 @@ internal fun SettingsScreen(practice: PracticeStore, midi: PianoMidi) {
             Text("Piano recordings: Salamander Grand Piano by Alexander Holm (CC BY 3.0). Selected, downmixed, trimmed, and re-encoded for Play.", color = Muted)
             TextButton(onClick = { uriHandler.openUri("https://creativecommons.org/licenses/by/3.0/") }) {
                 Text("View sample license")
+            }
+        }
+    }
+}
+
+@Composable
+private fun MidiDevicePicker(label: String, choices: List<MidiDeviceChoice>, preferred: String?, change: (String?) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val selected = choices.firstOrNull { it.key == preferred }?.name ?: "Automatic"
+    Box {
+        OutlinedButton(onClick = { open = true }) { Text("$label · $selected") }
+        DropdownMenu(open, { open = false }) {
+            DropdownMenuItem(text = { Text("Automatic") }, onClick = { change(null); open = false })
+            choices.forEach { choice ->
+                DropdownMenuItem(text = { Text(choice.name) }, onClick = { change(choice.key); open = false })
             }
         }
     }

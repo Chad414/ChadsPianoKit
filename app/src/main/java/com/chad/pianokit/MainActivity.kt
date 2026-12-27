@@ -207,7 +207,7 @@ private fun PianoKit(midi: PianoMidi, practice: PracticeStore) {
                             Tab.Chords -> ChordsScreen(midi)
                             Tab.SightReading -> SightReadingScreen(midi)
                             Tab.Reference -> CheatSheet()
-                            Tab.Tuner -> TunerScreen()
+                            Tab.Tuner -> TunerScreen(midi.options.spelling)
                             Tab.Settings -> SettingsScreen(practice, midi)
                             Tab.Play -> PlayScreen(midi) { active = Tab.Settings.ordinal }
                         }

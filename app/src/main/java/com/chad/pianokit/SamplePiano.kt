@@ -10,7 +10,7 @@ internal val pianoLayers = listOf(5, 10)
 internal fun pianoRoot(pitch: Int): Int = 21 + (pitch.coerceIn(21, 108) - 20) / 3 * 3
 internal fun pianoStep(pitch: Int, root: Int): Double = 2.0.pow((pitch - root) / 12.0)
 
-internal class SamplePiano(private val sample: (root: Int, layer: Int) -> ShortArray, polyphony: Int = 32) {
+internal class SamplePiano(private val sample: (root: Int, layer: Int) -> ShortArray, polyphony: Int = 32, initialVolume: Int = 100) {
     private class Voice {
         var note: SongNote? = null
         var pcm = ShortArray(0)
@@ -29,6 +29,7 @@ internal class SamplePiano(private val sample: (root: Int, layer: Int) -> ShortA
     private val voices = Array(polyphony) { Voice() }
     private var previous = java.util.IdentityHashMap<SongNote, Unit>(polyphony)
     private var present = java.util.IdentityHashMap<SongNote, Unit>(polyphony)
+    private var masterGain = initialVolume / 100f
 
     fun setNotes(notes: List<SongNote>, cut: Boolean = false) {
         val selected = if (notes.size <= voices.size) notes else notes.sortedByDescending { it.velocity }.take(voices.size)
@@ -76,7 +77,7 @@ internal class SamplePiano(private val sample: (root: Int, layer: Int) -> ShortA
         voice.releaseLength = 0
     }
 
-    fun render(output: ShortArray, mix: FloatArray) {
+    fun render(output: ShortArray, mix: FloatArray, volume: Int = 100) {
         mix.fill(0f)
         for (voice in voices) {
             val pcm = voice.pcm
@@ -106,11 +107,13 @@ internal class SamplePiano(private val sample: (root: Int, layer: Int) -> ShortA
                 if (voice.remaining != Int.MAX_VALUE && --voice.remaining == 0) release(voice, RELEASE)
             }
         }
+        val target = volume / 100f
         for (i in output.indices) {
+            masterGain += (target - masterGain).coerceIn(-.004f, .004f)
             val value = mix[i]
             val excess = (abs(value) - .8f).coerceAtLeast(0f)
             val limited = if (excess == 0f) value else (.8f + excess / (1f + 5f * excess)) * if (value < 0) -1 else 1
-            output[i] = (limited * 32767f).toInt().toShort()
+            output[i] = (limited * masterGain * 32767f).toInt().toShort()
         }
     }
 

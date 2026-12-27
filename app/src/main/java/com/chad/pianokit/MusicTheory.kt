@@ -141,15 +141,15 @@ private val chordPatterns = listOf(
 
 private val inversionOrdinals = listOf("1st", "2nd", "3rd", "4th")
 
-internal fun identifyChords(midiNotes: Collection<Int>): List<ChordMatch> {
+internal fun identifyChords(midiNotes: Collection<Int>, spelling: NoteSpelling = NoteSpelling.Mixed): List<ChordMatch> {
     val bass = pitchClass(midiNotes.minOrNull() ?: return emptyList())
     val pitches = midiNotes.map(::pitchClass).toSet()
     return pitches.sortedWith(compareByDescending<Int> { it == bass }.thenBy { it }).flatMap { root ->
         val intervals = pitches.map { pitchClass(it - root) }.toSet()
         chordPatterns.filter { it.pitchClasses == intervals }.map { pattern ->
-            val rootName = chromaticNames[root]
+            val rootName = pitchName(root, spelling)
             val bassScale = pianoScale(root, if (3 in intervals) ScaleType.Minor else ScaleType.Major)
-            val bassName = bassScale.notes[bass] ?: chromaticNames[bass]
+            val bassName = if (spelling == NoteSpelling.Mixed) bassScale.notes[bass] ?: chromaticNames[bass] else pitchName(bass, spelling)
             val inversion = pattern.tones.indexOf(pitchClass(bass - root))
             val symbol = rootName + pattern.suffix + if (inversion == 0) "" else "/$bassName"
             val position = if (inversion == 0) "Root position"

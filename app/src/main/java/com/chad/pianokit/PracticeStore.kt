@@ -18,7 +18,7 @@ internal data class ScaleSelection(val root: Int = 0, val type: ScaleType = Scal
 internal class PracticeStore(context: Context) {
     private val prefs = context.getSharedPreferences("practice", Context.MODE_PRIVATE)
     private val handler = Handler(Looper.getMainLooper())
-    private var log = readLog()
+    private var log = readLog().apply { prune(LocalDate.now()) }
     private var dirty = false
     private val save = Runnable { saveLog() }
 
@@ -58,14 +58,17 @@ internal class PracticeStore(context: Context) {
         saveLog()
     }
 
-    fun history() = PracticeHistory(log.dayTotals(), log.lastSession)
+    fun history(): PracticeHistory {
+        log.prune(LocalDate.now())
+        return PracticeHistory(log.dayTotals(), log.lastSession)
+    }
 
     fun restore(history: PracticeHistory, selection: ScaleSelection) {
         handler.removeCallbacks(save)
         dirty = false
         log = PracticeLog(history.days, history.last)
         prefs.edit()
-            .putString("sessions", history.toJson().toString())
+            .putString("sessions", history().toJson().toString())
             .putInt("scale_root", selection.root)
             .putString("scale_type", selection.type.name)
             .apply()

@@ -19,6 +19,7 @@ internal data class PracticeBackup(
     val scale: ScaleSelection,
     val reading: ReadingHistory,
     val midiOutVolume: Int? = null,
+    val options: PianoPreferences? = null,
 ) {
     fun encode(): String {
         val best = JSONObject()
@@ -34,6 +35,11 @@ internal data class PracticeBackup(
             .put("scale", JSONObject().put("root", scale.root).put("type", scale.type.name))
             .put("reading", JSONObject().put("level", reading.level.name).put("best", best).put("misses", misses))
             .put("midiOutVolume", midiOutVolume)
+            .put("options", options?.let {
+                JSONObject().put("tabletVolume", it.tabletVolume).put("rollNames", it.rollNames)
+                    .put("spelling", it.spelling.name).put("goalMinutes", it.goalMinutes)
+                    .put("midiInput", it.midiInput).put("midiOutput", it.midiOutput)
+            })
             .toString()
     }
 
@@ -68,6 +74,17 @@ internal data class PracticeBackup(
                     },
                 ),
                 if (json.has("midiOutVolume")) json.get("midiOutVolume").integer(MIDI_OUT_VOLUME_RANGE) else null,
+                if (json.has("options")) json.getJSONObject("options").let {
+                    val goal = it.get("goalMinutes").integer(0..120)
+                    require(goal == 0 || goal >= 5)
+                    PianoPreferences(
+                        it.get("tabletVolume").integer(0..100), it.get("rollNames") as? Boolean
+                            ?: throw IllegalArgumentException("Expected a boolean"),
+                        NoteSpelling.valueOf(it.getString("spelling")), goal,
+                        if (it.has("midiInput")) it.getString("midiInput") else null,
+                        if (it.has("midiOutput")) it.getString("midiOutput") else null,
+                    )
+                } else null,
             )
         }
     }

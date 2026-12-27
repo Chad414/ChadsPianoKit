@@ -9,6 +9,27 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 
 class PracticeLogTest {
+    @Test fun weekPagingStopsAtOldestNonemptyWeekAndDoesNotPageWithOnlyCurrentData() {
+        val today = LocalDate.parse("2026-12-23")
+        val current = PracticeDay(1, 1)
+        val older = PracticeDay(300_000, 8)
+        val prior = today.minusDays(7)
+        val noHistory = PracticeLog(mapOf(today to current, today.minusDays(100) to PracticeDay(0, 1))).summary(today)
+        assertEquals(0, noHistory.oldestWeekOffset)
+        assertEquals(current, noHistory.weekAt(10).toMap()[today])
+        val history = PracticeLog(mapOf(today to current, prior to older)).summary(today)
+        assertEquals(1, history.oldestWeekOffset)
+        assertEquals(older, history.weekAt(100).toMap()[prior])
+        assertEquals(current, history.weekAt(-1).toMap()[today])
+    }
+
+    @Test fun retentionKeepsTodayAnd1825PreviousDays() {
+        val today = LocalDate.parse("2026-12-23")
+        val oldest = today.minusDays(1825)
+        val log = PracticeLog(mapOf(oldest to PracticeDay(1, 0), oldest.minusDays(1) to PracticeDay(1, 0)))
+        log.prune(today)
+        assertEquals(setOf(oldest), log.dayTotals().keys)
+    }
     private val start = Instant.parse("2026-01-05T12:00:00Z")
     private val utc = ZoneOffset.UTC
     private val monday = LocalDate.parse("2026-01-05")

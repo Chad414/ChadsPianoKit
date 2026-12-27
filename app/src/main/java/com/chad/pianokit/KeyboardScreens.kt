@@ -209,7 +209,8 @@ internal fun ChordsScreen(midi: PianoMidi) {
     val useMidi = midi.held.isNotEmpty() || midi.lastPressTime > manualAtPress
     val manualNotes = remember(selected) { selected.toSet() }
     val notes = if (!useMidi) manualNotes else if (hold) midi.latched else midi.held
-    val matches = remember(notes) { identifyChords(notes) }
+    val spelling = midi.options.spelling
+    val matches = remember(notes, spelling) { identifyChords(notes, spelling) }
     Page("02 / NAME A VOICING", "Chord identifier", "Play a MIDI keyboard or tap the keys. The lowest selected note is treated as the bass.") {
         Panel(Modifier.fillMaxWidth()) {
             ChordMidiControls(midi, hold) {
@@ -231,7 +232,7 @@ internal fun ChordsScreen(midi: PianoMidi) {
             }
             Keyboard(
                 highlighted = { it in notes },
-                name = { chromaticNames[pitchClass(it)] },
+                name = { pitchName(it, spelling) },
                 onToggle = { key ->
                     val tapped = if (useMidi) emptySet() else manualNotes
                     selected = (if (key in tapped) tapped - key else tapped + key).sorted().toIntArray()
@@ -242,7 +243,7 @@ internal fun ChordsScreen(midi: PianoMidi) {
                 inputEnabled = midi.held.isEmpty(),
             )
             Text(
-                if (notes.isEmpty()) "No notes selected" else notes.sorted().joinToString("   ·   ") { chromaticNames[pitchClass(it)] + octave(it) },
+                if (notes.isEmpty()) "No notes selected" else notes.sorted().joinToString("   ·   ") { pitchName(it, spelling) + octave(it) },
                 color = Muted,
             )
         }

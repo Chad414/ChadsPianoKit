@@ -12,6 +12,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
@@ -35,11 +36,19 @@ internal fun PianoRoll(
     expected: Set<Int>,
     touched: Set<Int>,
     wrongKey: Int?,
+    showNames: Boolean,
+    spelling: NoteSpelling,
     modifier: Modifier,
     onTap: (Int) -> Unit,
 ) {
     val layout = remember(song) { RollGeometry(song) }
     val tap by rememberUpdatedState(onTap)
+    val paint = remember {
+        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = android.graphics.Paint.Align.CENTER
+        }
+    }
+    val names = remember(spelling) { Array(128) { pitchName(it, spelling) } }
     Canvas(modifier.semantics { contentDescription = "Falling notes and playable piano keys" }
         .pointerInput(layout) {
             detectTapGestures { point ->
@@ -97,6 +106,20 @@ internal fun PianoRoll(
             val blackWidth = width * .63f
             drawRect(keyColor(p, Ink), Offset(layout.centers[p] * width - blackWidth / 2, keyTop),
                 Size(blackWidth, keyHeight * .62f))
+        }
+        if (showNames) {
+            paint.textSize = minOf(12.dp.toPx() * fontScale, width * .62f, keyHeight * .24f)
+            paint.color = android.graphics.Color.BLACK
+            for (p in layout.whites) {
+                drawContext.canvas.nativeCanvas.drawText(names[p], layout.centers[p] * width, size.height - keyHeight * .08f, paint)
+            }
+            if (width >= 20.dp.toPx()) {
+                paint.textSize = minOf(paint.textSize, width * .36f)
+                for (p in layout.blacks) {
+                    paint.color = if (keyColor(p, Ink) == Ink) android.graphics.Color.WHITE else android.graphics.Color.BLACK
+                    drawContext.canvas.nativeCanvas.drawText(names[p], layout.centers[p] * width, keyTop + keyHeight * .57f, paint)
+                }
+            }
         }
         drawLine(Blue, Offset(0f, keyTop), Offset(size.width, keyTop), 2.dp.toPx())
     }

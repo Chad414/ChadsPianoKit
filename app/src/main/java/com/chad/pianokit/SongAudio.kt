@@ -10,6 +10,11 @@ import java.io.IOException
 import java.util.concurrent.atomic.AtomicReference
 
 internal class SongAudio : Closeable {
+    var tabletVolume = 100
+        set(value) {
+            field = value
+            piano?.volume = value
+        }
     var samples: PianoSamples? = null
     private var piano: PianoStream? = null
     private var port: MidiInputPort? = null
@@ -58,7 +63,7 @@ internal class SongAudio : Closeable {
     }
 
     private fun ensurePiano(): PianoStream? =
-        piano ?: samples?.let { PianoStream(it).also { player -> piano = player } }
+        piano ?: samples?.let { PianoStream(it, tabletVolume).also { player -> piano = player } }
 
     private fun send(port: MidiInputPort, key: Int, velocity: Int) {
         packet[0] = ((if (velocity > 0) 0x90 else 0x80) or (key / 128)).toByte()
@@ -88,14 +93,15 @@ internal fun routeSongAudio(
     return playMidi == null
 }
 
-private class PianoStream(samples: PianoSamples) : Closeable {
+private class PianoStream(samples: PianoSamples, initialVolume: Int) : Closeable {
     private data class Target(val notes: List<SongNote>, val generation: Int)
 
-    private val mixer = SamplePiano(samples::get)
+    private val mixer = SamplePiano(samples::get, initialVolume = initialVolume)
     private var generation = 0
     private val target = AtomicReference(Target(emptyList(), generation))
     private val preview = AtomicReference<Int?>(null)
     @Volatile private var running = true
+    @Volatile var volume = initialVolume
 
     init {
         Thread(::render, "Piano roll audio").start()
@@ -139,12 +145,12 @@ private class PianoStream(samples: PianoSamples) : Closeable {
                     applied = desired
                 }
                 preview.getAndSet(null)?.let(mixer::preview)
-                mixer.render(samples, mix)
+                mixer.render(samples, mix, volume)
                 if (track.write(samples, 0, samples.size) < 0) return
             }
             mixer.setNotes(emptyList(), cut = true)
             repeat(4) {
-                mixer.render(samples, mix)
+                mixer.render(samples, mix, volume)
                 if (track.write(samples, 0, samples.size) < 0) return
             }
             track.stop()

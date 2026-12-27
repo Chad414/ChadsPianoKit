@@ -41,9 +41,39 @@ internal class PianoMidi(
         private set
     var playbackAvailable by mutableStateOf(false)
         private set
+    var outputDeviceIds by mutableStateOf(emptyList<Int>())
+        private set
+    var inputChoices by mutableStateOf(emptyList<MidiDeviceChoice>())
+        private set
+    var outputChoices by mutableStateOf(emptyList<MidiDeviceChoice>())
+        private set
     var playbackRequested by mutableStateOf(false)
     var listenRepeat by mutableStateOf(ListenRepeat.Off)
     var expandedMidiFolders by mutableStateOf(emptySet<String>())
+    var options by mutableStateOf(PianoPreferences(
+        preferences.getInt("tablet_volume", 100),
+        preferences.getBoolean("roll_names", false),
+        NoteSpelling.entries.find { it.name == preferences.getString("spelling", null) } ?: NoteSpelling.Mixed,
+        preferences.getInt("goal_minutes", 0),
+        preferences.getString("midi_input", null),
+        preferences.getString("midi_output", null),
+    ))
+        private set
+
+    fun updateOptions(value: PianoPreferences) {
+        if (options == value) return
+        val inputChanged = options.midiInput != value.midiInput
+        val outputChanged = options.midiOutput != value.midiOutput
+        options = value
+        preferences.edit().putInt("tablet_volume", value.tabletVolume)
+            .putBoolean("roll_names", value.rollNames).putString("spelling", value.spelling.name)
+            .putInt("goal_minutes", value.goalMinutes).putString("midi_input", value.midiInput)
+            .putString("midi_output", value.midiOutput).apply()
+        if (inputChanged) {
+            clearLatch()
+            updateDevices()
+        } else if (outputChanged) updateDevices()
+    }
     var playbackVolume by mutableIntStateOf(
         preferences.getInt("volume", DEFAULT_MIDI_OUT_VOLUME).coerceIn(MIDI_OUT_VOLUME_RANGE),
     )
@@ -60,9 +90,8 @@ internal class PianoMidi(
         preferences.edit().putInt("volume", percent).apply()
     }
 
-    fun openPlaybackPort(): MidiInputPort? = devices.values.firstNotNullOfOrNull { connection ->
-        val device = connection.device
-        if (device.info.type != MidiDeviceInfo.TYPE_USB) return@firstNotNullOfOrNull null
+    fun openPlaybackPort(): MidiInputPort? = outputDeviceIds.firstNotNullOfOrNull { id ->
+        val device = devices[id]?.device ?: return@firstNotNullOfOrNull null
         (0 until device.info.inputPortCount).firstNotNullOfOrNull(device::openInputPort)
     }
 
@@ -78,9 +107,7 @@ internal class PianoMidi(
             pending.remove(info.id)
             val connection = devices.remove(info.id) ?: return
             connection.close()
-            deviceNames = devices.values.map { it.name }
-            updatePlaybackAvailable()
-            updateVoicing(press = false)
+            updateDevices()
             if (devices.isEmpty()) clearLatch()
             onDevicesChanged()
         }
@@ -102,7 +129,8 @@ internal class PianoMidi(
     }
 
     private fun openAvailable(info: MidiDeviceInfo) {
-        if (!active || info.type == MidiDeviceInfo.TYPE_BLUETOOTH || info.outputPortCount == 0 ||
+        if (!active || info.type == MidiDeviceInfo.TYPE_BLUETOOTH ||
+            (info.outputPortCount == 0 && (info.type != MidiDeviceInfo.TYPE_USB || info.inputPortCount == 0)) ||
             info.id in devices || info.id in pending
         ) return
         val token = Any()
@@ -131,13 +159,12 @@ internal class PianoMidi(
             connection.sources.add(source)
             port.connect(source)
         }
-        if (connection.sources.isEmpty()) {
+        if (connection.sources.isEmpty() && !connection.canSend) {
             connection.close()
             return false
         }
         devices[info.id] = connection
-        deviceNames = devices.values.map { it.name }
-        updatePlaybackAvailable()
+        updateDevices()
         onDevicesChanged()
         return true
     }
@@ -145,11 +172,13 @@ internal class PianoMidi(
     private inner class PortSource(val port: MidiOutputPort, val deviceId: Int) : MidiReceiver() {
         var notes: Set<Int> = emptySet()
         private val parser = MidiNotes(onNote = { note, press ->
-            onNote(press)
-            if (press) pressListeners.forEach { it(note) }
+            if (deviceId in inputDeviceIds) {
+                onNote(press)
+                if (press) pressListeners.forEach { it(note) }
+            }
         }) { keys, press ->
             notes = keys
-            updateVoicing(press)
+            if (deviceId in inputDeviceIds) updateVoicing(press)
         }
 
         override fun onSend(data: ByteArray, offset: Int, count: Int, timestamp: Long) {
@@ -162,6 +191,11 @@ internal class PianoMidi(
 
     private class Connection(val device: MidiDevice, val name: String) : Closeable {
         val sources = mutableListOf<PortSource>()
+        val usb = device.info.type == MidiDeviceInfo.TYPE_USB
+        val canSend = usb && device.info.inputPortCount > 0
+        val key = listOf(name, device.info.properties.getString(MidiDeviceInfo.PROPERTY_MANUFACTURER),
+            device.info.properties.getString(MidiDeviceInfo.PROPERTY_PRODUCT),
+            device.info.properties.getString(MidiDeviceInfo.PROPERTY_SERIAL_NUMBER)).joinToString("|")
 
         override fun close() {
             sources.forEach { it.port.closeQuietly() }
@@ -170,15 +204,27 @@ internal class PianoMidi(
     }
 
     private fun updateVoicing(press: Boolean) {
-        val allNotes = devices.values.flatMap { connection -> connection.sources.flatMap { it.notes } }.toSet()
+        val allNotes = inputDeviceIds.flatMap { id -> devices[id]?.sources.orEmpty().flatMap { it.notes } }.toSet()
         voicing.update(allNotes, press)
         held = voicing.held
         latched = voicing.selection(hold = true)
         if (press) lastPressTime = SystemClock.elapsedRealtimeNanos()
     }
 
-    private fun updatePlaybackAvailable() {
-        playbackAvailable = devices.values.any { it.device.info.type == MidiDeviceInfo.TYPE_USB && it.device.info.inputPortCount > 0 }
+    private var inputDeviceIds = emptySet<Int>()
+
+    private fun updateDevices() {
+        val sources = devices.values.filter { it.sources.isNotEmpty() }
+        val destinations = devices.values.filter { it.canSend }
+        val selectedInputs = preferredDevices(sources, options.midiInput, Connection::key)
+        val selectedOutputs = preferredDevices(destinations, options.midiOutput, Connection::key)
+        inputDeviceIds = selectedInputs.map { it.device.info.id }.toSet()
+        outputDeviceIds = selectedOutputs.map { it.device.info.id }
+        playbackAvailable = outputDeviceIds.isNotEmpty()
+        deviceNames = selectedInputs.map { it.name }
+        inputChoices = sources.filter { it.usb }.map { MidiDeviceChoice(it.key, it.name) }.distinctBy { it.key }
+        outputChoices = destinations.map { MidiDeviceChoice(it.key, it.name) }.distinctBy { it.key }
+        updateVoicing(press = false)
     }
 
     fun clearLatch() {
@@ -193,9 +239,7 @@ internal class PianoMidi(
         pending.clear()
         devices.values.forEach(Connection::close)
         devices.clear()
-        deviceNames = emptyList()
-        playbackAvailable = false
-        updateVoicing(press = false)
+        updateDevices()
         clearLatch()
     }
 }

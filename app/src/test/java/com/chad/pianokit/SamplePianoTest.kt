@@ -5,6 +5,19 @@ import org.junit.Test
 import kotlin.math.abs
 
 class SamplePianoTest {
+    @Test fun liveVolumeRampsToSilenceWithoutRestartingNotes() {
+        val piano = SamplePiano({ _, _ -> ShortArray(48000) { 10000 } })
+        val pcm = ShortArray(480)
+        val mix = FloatArray(pcm.size)
+        piano.preview(69)
+        piano.render(pcm, mix)
+        val loud = pcm.last().toInt()
+        piano.render(pcm, mix, 0)
+        assertTrue(loud > 0 && pcm.first().toInt() in 1..loud)
+        assertEquals(0, pcm.last().toInt())
+        piano.render(pcm, mix, 50)
+        assertEquals(loud / 2.0, pcm.last().toDouble(), 1.0)
+    }
     @Test fun picksNearestRecordedRootAndTransposesInEqualTemperament() {
         assertEquals(listOf(21, 21, 24, 24, 24, 27, 108, 108), listOf(0, 22, 23, 24, 25, 26, 107, 127).map(::pianoRoot))
         assertEquals(1.0, pianoStep(69, 69), 0.0)
