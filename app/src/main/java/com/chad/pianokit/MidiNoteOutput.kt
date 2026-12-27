@@ -1,7 +1,7 @@
 package com.chad.pianokit
 
 internal const val DEFAULT_MIDI_OUT_VOLUME = 100
-internal val MIDI_OUT_VOLUME_RANGE = 10..DEFAULT_MIDI_OUT_VOLUME
+internal val MIDI_OUT_VOLUME_RANGE = 10..200
 
 internal class MidiNoteOutput {
     private val sounding = arrayOfNulls<SongNote>(16 * 128)

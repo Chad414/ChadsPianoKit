@@ -23,6 +23,8 @@ class PracticeBackupTest {
         assertEquals(backup, PracticeBackup.decode(backup.encode()))
         val empty = backup.copy(history = PracticeHistory(emptyMap(), null))
         assertEquals(empty, PracticeBackup.decode(empty.encode()))
+        val boosted = backup.copy(midiOutVolume = 200)
+        assertEquals(boosted, PracticeBackup.decode(boosted.encode()))
     }
 
     @Test fun olderBackupsWithoutMidiOutVolumeStillDecode() {
@@ -45,6 +47,7 @@ class PracticeBackupTest {
         assertInvalid("9,6,4", "9,6,7")
         assertInvalid("\"60\":3", "\"60\":13")
         assertInvalid("\"midiOutVolume\":65", "\"midiOutVolume\":9")
+        assertInvalid("\"midiOutVolume\":65", "\"midiOutVolume\":201")
         assertThrows(DateTimeException::class.java) {
             PracticeBackup.decode(backup.encode().replace("2026-12-22\":[", "2026-02-31\":["))
         }

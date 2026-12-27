@@ -65,11 +65,22 @@ internal class SongTransport(val song: PianoSong) {
     }
 
     fun toggle() {
-        if (finished) restart()
+        if (finished) {
+            restart()
+            if (playing) return
+        }
         if (playing) {
             pause()
             return
         }
+        start()
+    }
+
+    fun resumeLearning() {
+        if (learning && !playing && !finished) start()
+    }
+
+    private fun start() {
         playing = true
         advance(0.0, 1.0)
         revision++
@@ -92,6 +103,7 @@ internal class SongTransport(val song: PianoSong) {
         correct = 0
         wrong = 0
         reposition(0.0)
+        resumeLearning()
     }
 
     fun seek(to: Double) {

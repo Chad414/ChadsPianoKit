@@ -151,7 +151,7 @@ class SongTransportTest {
         val transport = SongTransport(PianoSong("Unison", listOf(practice, unison, bass), song.tracks, 1.0))
         for (mode in AlongMode.entries) {
             transport.configure(PlayMode.Along, setOf(0), mode)
-            transport.toggle()
+            if (mode == AlongMode.Score) transport.toggle()
             assertTrue(transport.sounding().isEmpty())
             assertTrue(transport.midiOutputNotes(transport.sounding(), emptySet()).isEmpty())
             transport.press(60)
@@ -175,7 +175,7 @@ class SongTransportTest {
         for (mode in AlongMode.entries) {
             val transport = SongTransport(PianoSong("Early", notes, mapOf(0 to "Piano"), 1.5))
             transport.configure(PlayMode.Along, alongMode = mode)
-            transport.toggle()
+            if (mode == AlongMode.Score) transport.toggle()
             transport.advance(.5, 1.0)
             assertEquals(SongPress.Ignored, transport.press(60))
             transport.advance(.1, 1.0)
@@ -198,13 +198,35 @@ class SongTransportTest {
         val simultaneous = SongNote(50, 1.0, 1.5, 70, 1)
         val transport = SongTransport(PianoSong("Duet", listOf(earlier, practice, simultaneous), song.tracks, 1.5))
         transport.configure(PlayMode.Along, setOf(0))
-        transport.toggle()
         transport.advance(1.0, 1.0)
         transport.advance(.25, 1.0)
         assertEquals(1.0, transport.time, 0.0)
         assertEquals(listOf(earlier), transport.sounding())
         transport.press(60)
         assertEquals(listOf(earlier, simultaneous), transport.sounding())
+    }
+
+    @Test fun learnStartsAndRestartsAutomaticallyAndResumesAfterLifecyclePause() {
+        val transport = SongTransport(song)
+        transport.configure(PlayMode.Along, setOf(0))
+        assertTrue(transport.playing)
+        assertEquals(setOf(60, 64), transport.expected)
+        transport.press(60)
+        transport.press(64)
+        transport.advance(1.0, 1.0)
+        transport.pause()
+        assertFalse(transport.playing)
+        assertTrue(transport.sounding().isEmpty())
+        transport.resumeLearning()
+        assertTrue(transport.playing)
+        assertEquals(1.0, transport.time, 0.0)
+        assertEquals(setOf(60), transport.expected)
+        transport.restart()
+        assertTrue(transport.playing)
+        assertEquals(setOf(60, 64), transport.expected)
+        transport.configure(PlayMode.Along, alongMode = AlongMode.Score)
+        transport.resumeLearning()
+        assertFalse(transport.playing)
     }
 
     @Test fun adjacentSamePitchNotesHaveSeparatePlaybackAttacks() {

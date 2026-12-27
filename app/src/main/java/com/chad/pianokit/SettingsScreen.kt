@@ -168,6 +168,7 @@ internal fun SettingsScreen(practice: PracticeStore, midi: PianoMidi) {
                 },
             )
             Text("Adjusts notes sent to your keyboard, not the notes you play.", color = Muted)
+            Text("Above 100% plays notes harder; notes already at full strength can't get louder.", color = Muted)
         }
         Panel(Modifier.fillMaxWidth()) {
             Text("Backup & restore", style = MaterialTheme.typography.titleLarge)

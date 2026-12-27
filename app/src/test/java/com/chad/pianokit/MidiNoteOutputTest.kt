@@ -4,6 +4,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class MidiNoteOutputTest {
+    @Test fun boostRaisesVelocityAndClampsAtMidiMaximum() {
+        val output = MidiNoteOutput()
+        val notes = listOf(SongNote(60, 0.0, 1.0, 50, 0), SongNote(64, 0.0, 1.0, 87, 1))
+        val messages = mutableListOf<Pair<Int, Int>>()
+        output.update(notes, volume = 200) { key, velocity -> messages.add(key to velocity) }
+        assertEquals(listOf(60 to 100, 64 to 127), messages)
+    }
+
     @Test fun volumeScalesNoteOnsWithoutChangingNoteOffsOrRetriggeringHeldNotes() {
         val output = MidiNoteOutput()
         val notes = listOf(SongNote(60, 0.0, 1.0, 127, 0), SongNote(64, 0.0, 1.0, 1, 1))

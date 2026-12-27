@@ -230,17 +230,23 @@ private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
     fun changeTracks(tracks: Set<Int>) {
         if (tracks == transport.practiceTracks) return
         val at = transport.time
-        val wasPlaying = transport.playing
         transport.configure(PlayMode.Along, tracks)
-        if (transport.learning && (wasPlaying || at > 0.0)) {
-            transport.seek(at)
-            if (!wasPlaying) transport.pause()
-        }
+        if (transport.learning) transport.seek(at)
         sync(cut = true)
     }
     DisposableEffect(lifecycle, transport, midi) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) { transport.pause(); sync(force = true, cut = true) }
+            when (event) {
+                Lifecycle.Event.ON_START -> {
+                    transport.resumeLearning()
+                    sync()
+                }
+                Lifecycle.Event.ON_STOP -> {
+                    transport.pause()
+                    sync(force = true, cut = true)
+                }
+                else -> Unit
+            }
         }
         lifecycle.addObserver(observer)
         val unsubscribe = midi.listenForPresses { pitch -> press(pitch) }
@@ -271,8 +277,9 @@ private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
             wrongFlash = null
         }
     }
-    LaunchedEffect(state.playing, transport) {
-        if (!transport.playing) return@LaunchedEffect
+    LaunchedEffect(state.playing, pianoLoading, transport) {
+        if (!transport.playing || pianoLoading) return@LaunchedEffect
+        sync(force = true)
         var last = withFrameNanos { it }
         while (transport.playing) {
             val now = withFrameNanos { it }
@@ -354,22 +361,24 @@ private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
         if (state.mode == PlayMode.Along) {
             val expected = state.expected
             val cue = when {
-                state.finished -> if (state.scoring) "Results" else "End of song · scrub back to practice again"
+                state.finished -> if (state.scoring) "Results" else "End of song"
                 expected.isNotEmpty() -> "Waiting for " + expected.sorted().joinToString(" + ") { "${chromaticNames[pitchClass(it)]}${it / 12 - 1}" }
                 state.playing -> "Follow the falling notes"
-                state.learning -> "Start or scrub to a part you want to practice"
+                state.learning -> null
                 else -> "Start to play along"
             }
             val score: @Composable () -> Unit = {
-                Text(cue, color = BlueInk, style = MaterialTheme.typography.titleMedium)
+                if (cue != null) Text(cue, color = BlueInk, style = MaterialTheme.typography.titleMedium)
                 if (state.scoring) Text("Correct: ${state.correct}   ·   Wrong: ${state.wrong}   ·   Accuracy: ${state.accuracy}%   ·   Time: ${songTime(scoreSeconds.toDouble())}", color = Muted)
             }
             if (state.scoring && state.finished) Panel(Modifier.fillMaxWidth(), contentPadding = 8.dp) { score() }
             else Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) { score() }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { transport.toggle(); sync(cut = !transport.playing) }, enabled = !pianoLoading) {
-                Text(if (state.playing) "Pause" else "Start")
+            if (!state.learning) {
+                Button(onClick = { transport.toggle(); sync(cut = !transport.playing) }, enabled = !pianoLoading) {
+                    Text(if (state.playing) "Pause" else "Start")
+                }
             }
             OutlinedButton(onClick = { transport.restart(); sync(cut = true) }) { Text("Restart") }
             if (state.mode == PlayMode.Listen) {
