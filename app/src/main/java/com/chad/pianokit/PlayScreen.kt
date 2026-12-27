@@ -191,7 +191,7 @@ private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
         val right = song.handTracks[PianoHand.Right]
         val left = song.handTracks[PianoHand.Left]
         if (right != null && left != null) {
-            listOf("Right" to setOf(right), "Left" to setOf(left), "Both" to song.tracks.keys)
+            listOf("Left" to setOf(left), "Both" to song.tracks.keys, "Right" to setOf(right))
         } else null
     }
 
@@ -260,12 +260,12 @@ private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
         if (midi.playbackAvailable && midi.playbackRequested) {
             output = audio.enableOutput(midi)
             outputError = !output
-            sync(force = true)
         } else {
             audio.disableOutput()
             output = false
             outputError = false
         }
+        sync(force = true, cut = true)
     }
     LaunchedEffect(midi.held) {
         if (output && transport.mode == PlayMode.Along) sync(force = true)
@@ -304,7 +304,7 @@ private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PlayMode.entries.forEach { mode ->
                         FilterChip(state.mode == mode, {
-                            if (transport.mode != mode) { transport.configure(mode); sync(cut = true) }
+                            if (transport.mode != mode) { transport.switchMode(mode); sync(cut = true) }
                         }, label = { Text(mode.label) })
                     }
                     if (state.mode == PlayMode.Along && song.tracks.size > 1) {
@@ -387,7 +387,7 @@ private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
             if (state.mode == PlayMode.Along) {
                 ChoiceSegments(AlongChoices, state.alongMode) { choice ->
                     if (choice != transport.alongMode) {
-                        transport.configure(PlayMode.Along, alongMode = choice)
+                        transport.switchMode(PlayMode.Along, choice)
                         sync(cut = true)
                     }
                 }

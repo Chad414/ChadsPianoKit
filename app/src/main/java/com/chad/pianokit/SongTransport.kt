@@ -48,6 +48,26 @@ internal class SongTransport(val song: PianoSong) {
     val canStepBack get() = learning && previousStep in gates.indices
     val canStepForward get() = learning && nextStep in gates.indices
 
+    fun switchMode(mode: PlayMode, alongMode: AlongMode = this.alongMode) {
+        val at = time
+        configure(mode, alongMode = alongMode)
+        when {
+            mode == PlayMode.Listen -> seek(at)
+            learning -> {
+                val step = upcomingStep(at)
+                if (step in gates.indices) {
+                    jumpToStep(step)
+                } else {
+                    next = gates.size
+                    waiting = false
+                    playing = false
+                    reposition(at)
+                    resumeLearning()
+                }
+            }
+        }
+    }
+
     fun configure(mode: PlayMode, tracks: Set<Int> = practiceTracks, alongMode: AlongMode = this.alongMode) {
         this.mode = mode
         this.alongMode = alongMode
@@ -112,8 +132,12 @@ internal class SongTransport(val song: PianoSong) {
             reposition(to)
             return
         }
+        jumpToStep(upcomingStep(to).coerceAtMost(gates.lastIndex))
+    }
+
+    private fun upcomingStep(to: Double): Int {
         val index = gates.binarySearchBy(to.coerceIn(0.0, song.duration)) { it.time }
-        jumpToStep((if (index >= 0) index else -index - 1).coerceAtMost(gates.lastIndex))
+        return if (index >= 0) index else -index - 1
     }
 
     fun stepBack() {

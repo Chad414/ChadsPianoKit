@@ -34,20 +34,27 @@ internal class SongAudio : Closeable {
     }
 
     fun play(notes: List<SongNote>, midiNotes: List<SongNote>, cut: Boolean, midiOutVolume: Int): Boolean {
+        val target = port
+        return routeSongAudio(notes, cut, ::playLocally, target?.let { midiPort ->
+            {
+                try {
+                    output.update(midiNotes, cut, midiOutVolume) { key, velocity -> send(midiPort, key, velocity) }
+                    true
+                } catch (_: IOException) {
+                    disableOutput()
+                    false
+                }
+            }
+        })
+    }
+
+    private fun playLocally(notes: List<SongNote>, cut: Boolean) {
         if (notes.isNotEmpty()) ensurePiano()
         piano?.play(notes, cut)
-        val target = port ?: return true
-        return try {
-            output.update(midiNotes, cut, midiOutVolume) { key, velocity -> send(target, key, velocity) }
-            true
-        } catch (_: IOException) {
-            disableOutput()
-            false
-        }
     }
 
     fun preview(pitch: Int) {
-        ensurePiano()?.preview(pitch)
+        if (port == null) ensurePiano()?.preview(pitch)
     }
 
     private fun ensurePiano(): PianoStream? =
@@ -65,6 +72,20 @@ internal class SongAudio : Closeable {
         piano?.close()
         piano = null
     }
+}
+
+internal fun routeSongAudio(
+    notes: List<SongNote>,
+    cut: Boolean,
+    playLocally: (List<SongNote>, Boolean) -> Unit,
+    playMidi: (() -> Boolean)?,
+): Boolean {
+    if (playMidi != null) {
+        playLocally(emptyList(), cut)
+        if (playMidi()) return true
+    }
+    playLocally(notes, cut)
+    return playMidi == null
 }
 
 private class PianoStream(samples: PianoSamples) : Closeable {

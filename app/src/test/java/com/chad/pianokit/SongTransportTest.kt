@@ -144,6 +144,51 @@ class SongTransportTest {
         assertEquals(setOf(48, 60, 64), transport.expected)
     }
 
+    @Test fun switchingBetweenListenAndLearnKeepsPositionAndWaitsAtTheUpcomingStep() {
+        val transport = SongTransport(song)
+        transport.toggle()
+        transport.advance(.3, 1.0)
+        assertTrue(transport.sounding().isNotEmpty())
+        transport.switchMode(PlayMode.Along)
+        assertEquals(song.tracks.keys, transport.practiceTracks)
+        assertEquals(1.0, transport.time, 0.0)
+        assertEquals(setOf(60), transport.expected)
+        assertTrue(transport.sounding().isEmpty())
+        transport.switchMode(PlayMode.Listen)
+        assertEquals(1.0, transport.time, 0.0)
+        assertFalse(transport.playing)
+        assertTrue(transport.sounding().isEmpty())
+    }
+
+    @Test fun switchingToLearnAfterTheLastStepDoesNotRewind() {
+        val transport = SongTransport(song)
+        transport.seek(1.25)
+        transport.switchMode(PlayMode.Along)
+        assertEquals(1.25, transport.time, 0.0)
+        assertTrue(transport.expected.isEmpty())
+        assertTrue(transport.playing)
+        transport.advance(.25, 1.0)
+        assertTrue(transport.finished)
+    }
+
+    @Test fun switchingIntoScoreResetsButLeavingScoreKeepsItsPosition() {
+        val transport = SongTransport(song)
+        transport.seek(.3)
+        transport.switchMode(PlayMode.Along)
+        transport.switchMode(PlayMode.Along, AlongMode.Score)
+        assertEquals(0.0, transport.time, 0.0)
+        assertFalse(transport.playing)
+        transport.toggle()
+        transport.expected.forEach { transport.press(it) }
+        transport.advance(.3, 1.0)
+        transport.switchMode(PlayMode.Listen)
+        assertEquals(.3, transport.time, 0.0)
+        assertFalse(transport.playing)
+        transport.switchMode(PlayMode.Along)
+        assertEquals(0.0, transport.time, 0.0)
+        assertFalse(transport.playing)
+    }
+
     @Test fun midiOutputOmitsPracticeAndOverlappingPitchesInLearnAndScore() {
         val practice = SongNote(60, 0.0, 1.0, 80, 0)
         val unison = SongNote(60, 0.0, 1.0, 65, 1, 1)
