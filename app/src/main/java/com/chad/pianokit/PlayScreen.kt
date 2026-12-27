@@ -1,5 +1,6 @@
 package com.chad.pianokit
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -33,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -43,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -61,19 +65,47 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
+private class PlaySelection(val song: PianoSong, val file: UserMidi? = null, val autoplay: Boolean = false)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PlayScreen(midi: PianoMidi, openSettings: () -> Unit) {
     val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val library = remember(context) { MidiLibrary(context) }
-    var song by remember { mutableStateOf<PianoSong?>(null) }
-    val current = song
+    var selection by remember { mutableStateOf<PlaySelection?>(null) }
+    var files by remember { mutableStateOf(emptyList<UserMidi>()) }
+    var playlistError by remember { mutableStateOf<String?>(null) }
+    val current = selection
     if (current != null) {
-        SongPlayer(current, midi) { song = null }
+        val file = current.file
+        var speed by remember { mutableDoubleStateOf(1.0) }
+        val playNext: suspend () -> Unit = next@{
+            if (file != null) {
+                playlistError = null
+                val playlist = files.filter { it.duration != null || it == file }
+                val next = withContext(Dispatchers.IO) {
+                    repeatOrder(playlist, file).firstNotNullOfOrNull { candidate ->
+                        try {
+                            PlaySelection(library.load(candidate.uri, candidate.name), candidate, autoplay = true)
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            null
+                        }
+                    }
+                }
+                if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return@next
+                if (next != null) selection = next
+                else playlistError = "Couldn’t play the next MIDI file. Check the folder and refresh."
+            }
+        }
+        key(current) {
+            SongPlayer(current, midi, playlistError, speed, { speed = it }, close = { selection = null; playlistError = null }, playNext)
+        }
         return
     }
     val scope = rememberCoroutineScope()
-    var files by remember { mutableStateOf(emptyList<UserMidi>()) }
     var difficulty by remember { mutableStateOf<Difficulty?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(false) }
@@ -126,7 +158,7 @@ internal fun PlayScreen(midi: PianoMidi, openSettings: () -> Unit) {
                 songError = null
                 scope.launch {
                     try {
-                        song = withContext(Dispatchers.IO) { library.load(file.uri, file.name) }
+                        selection = PlaySelection(withContext(Dispatchers.IO) { library.load(file.uri, file.name) }, file)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {
@@ -148,7 +180,7 @@ internal fun PlayScreen(midi: PianoMidi, openSettings: () -> Unit) {
         }
         items(builtInSongs.filter { difficulty == null || it.difficulty == difficulty }, key = { it.song.title }) { entry ->
             SongRow(entry.song.title, "${entry.difficulty.name} · ${songTime(entry.song.duration)} · ${trackCount(entry.song.tracks.size)}", !opening) {
-                song = entry.song
+                selection = PlaySelection(entry.song)
             }
         }
         item { Text("Practice arrangements of public-domain music.", color = Muted, modifier = Modifier.padding(bottom = 14.dp)) }
@@ -169,24 +201,37 @@ private fun SongRow(title: String, detail: String, enabled: Boolean, open: () ->
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
-    val transport = remember(song) { SongTransport(song) }
-    val audio = remember(song) { SongAudio() }
+private fun SongPlayer(
+    selection: PlaySelection,
+    midi: PianoMidi,
+    playlistError: String?,
+    speed: Double,
+    changeSpeed: (Double) -> Unit,
+    close: () -> Unit,
+    playNext: suspend () -> Unit,
+) {
+    val song = selection.song
+    val transport = remember { SongTransport(song).apply { if (selection.autoplay) toggle() } }
+    val audio = remember { SongAudio() }
     val assets = LocalContext.current.assets
-    var pianoLoading by remember(song) { mutableStateOf(true) }
-    var pianoError by remember(song) { mutableStateOf(false) }
-    var revision by remember(song) { mutableIntStateOf(0) }
-    val position = remember(song) { mutableDoubleStateOf(0.0) }
-    var timeline by remember(song) { mutableDoubleStateOf(0.0) }
-    var scrubPosition by remember(song) { mutableStateOf<Float?>(null) }
-    var scoreSeconds by remember(song) { mutableIntStateOf(0) }
-    var wrongFlash by remember(song) { mutableStateOf<WrongKeyFlash?>(null) }
-    var speed by remember(song) { mutableDoubleStateOf(1.0) }
-    var output by remember(song) { mutableStateOf(false) }
-    var outputError by remember(song) { mutableStateOf(false) }
+    var pianoLoading by remember { mutableStateOf(true) }
+    var pianoError by remember { mutableStateOf(false) }
+    var revision by remember { mutableIntStateOf(0) }
+    val position = remember { mutableDoubleStateOf(0.0) }
+    var timeline by remember { mutableDoubleStateOf(0.0) }
+    var scrubPosition by remember { mutableStateOf<Float?>(null) }
+    var scoreSeconds by remember { mutableIntStateOf(0) }
+    var wrongFlash by remember { mutableStateOf<WrongKeyFlash?>(null) }
+    var output by remember { mutableStateOf(false) }
+    var outputError by remember { mutableStateOf(false) }
+    var advancing by remember { mutableStateOf(false) }
     var tracksOpen by remember { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val currentSpeed by rememberUpdatedState(speed)
+    val userMidi = selection.file != null
+    val repeat = midi.listenRepeat.forSong(userMidi)
+    val currentRepeat by rememberUpdatedState(repeat)
+    val nextSong by rememberUpdatedState(playNext)
     val hands = remember(song) {
         val right = song.handTracks[PianoHand.Right]
         val left = song.handTracks[PianoHand.Left]
@@ -242,6 +287,7 @@ private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
                     sync()
                 }
                 Lifecycle.Event.ON_STOP -> {
+                    advancing = false
                     transport.pause()
                     sync(force = true, cut = true)
                 }
@@ -271,13 +317,17 @@ private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
         if (output && transport.mode == PlayMode.Along) sync(force = true)
     }
     val state = revision.let { transport }
+    LaunchedEffect(advancing, state.mode, repeat, transport) {
+        if (advancing && state.mode == PlayMode.Listen && repeat == ListenRepeat.All) nextSong()
+        advancing = false
+    }
     LaunchedEffect(wrongFlash) {
         if (wrongFlash != null) {
             delay(400L)
             wrongFlash = null
         }
     }
-    LaunchedEffect(state.playing, pianoLoading, transport) {
+    LaunchedEffect(state.playing, state.mode, pianoLoading, transport) {
         if (!transport.playing || pianoLoading) return@LaunchedEffect
         sync(force = true)
         var last = withFrameNanos { it }
@@ -285,7 +335,19 @@ private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
             val now = withFrameNanos { it }
             transport.advance(((now - last) / 1e9).coerceAtMost(.1), currentSpeed)
             last = now
-            sync()
+            if (transport.mode == PlayMode.Listen && transport.finished) {
+                when (currentRepeat) {
+                    ListenRepeat.One -> {
+                        transport.toggle()
+                        sync(cut = true)
+                    }
+                    ListenRepeat.All -> {
+                        sync(cut = true)
+                        advancing = true
+                    }
+                    ListenRepeat.Off -> sync()
+                }
+            } else sync()
         }
     }
     if (tracksOpen) PracticeTracks(song, state.practiceTracks, onDismiss = { tracksOpen = false }) { tracks ->
@@ -332,6 +394,7 @@ private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
         if (pianoLoading) Text("Loading grand piano sounds…", color = Muted)
         if (pianoError) Text("Couldn’t load the grand piano sounds.", color = BlueInk)
         if (outputError) Text("Couldn’t send MIDI to the USB keyboard.", color = BlueInk)
+        if (playlistError != null) Text(playlistError, color = BlueInk)
         PianoRoll(
             song, position, midi.held, state.expected, state.touchKeys.toSet(),
             wrongFlash?.pitch, Modifier.weight(1f).fillMaxWidth(),
@@ -352,7 +415,7 @@ private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
                     onValueChangeFinished = {
                         scrubPosition?.let { transport.seek(it.toDouble()); sync(cut = true) }
                     },
-                    enabled = !state.learning || !pianoLoading,
+                    enabled = !advancing && (!state.learning || !pianoLoading),
                     valueRange = 0f..song.duration.toFloat(), modifier = Modifier.weight(1f).semantics { contentDescription = "Timeline" },
                 )
                 Text(songTime(song.duration))
@@ -376,13 +439,21 @@ private fun SongPlayer(song: PianoSong, midi: PianoMidi, close: () -> Unit) {
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (!state.learning) {
-                Button(onClick = { transport.toggle(); sync(cut = !transport.playing) }, enabled = !pianoLoading) {
+                Button(onClick = { transport.toggle(); sync(cut = !transport.playing) }, enabled = !pianoLoading && !advancing) {
                     Text(if (state.playing) "Pause" else "Start")
                 }
             }
-            OutlinedButton(onClick = { transport.restart(); sync(cut = true) }) { Text("Restart") }
+            OutlinedButton(onClick = { transport.restart(); sync(cut = true) }, enabled = !advancing) { Text("Restart") }
             if (state.mode == PlayMode.Listen) {
-                PlaybackSpeedMenu(speed) { speed = it }
+                PlaybackSpeedMenu(speed, changeSpeed)
+                IconButton(
+                    onClick = { midi.listenRepeat = repeat.next(userMidi) },
+                ) {
+                    Icon(painterResource(if (repeat == ListenRepeat.One) R.drawable.ic_repeat_one else R.drawable.ic_repeat),
+                        contentDescription = repeat.label,
+                        modifier = if (repeat == ListenRepeat.Off) Modifier else Modifier.clip(CircleShape).background(CardPaper),
+                        tint = if (repeat == ListenRepeat.Off) Muted else BlueInk)
+                }
             }
             if (state.mode == PlayMode.Along) {
                 ChoiceSegments(AlongChoices, state.alongMode) { choice ->

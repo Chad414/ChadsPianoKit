@@ -181,8 +181,8 @@ private fun PianoKit(midi: PianoMidi, practice: PracticeStore) {
                 }
             }
             Column(Modifier.weight(1f).fillMaxSize()) {
-                val playingTab = active == Tab.Play.ordinal
-                if (!playingTab) {
+                val homeTab = active == Tab.Home.ordinal
+                if (homeTab) {
                     Row(
                         Modifier.fillMaxWidth().background(CardPaper).padding(horizontal = 24.dp, vertical = 13.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -221,9 +221,9 @@ private fun PianoKit(midi: PianoMidi, practice: PracticeStore) {
                                 icon = { TabIcon(tab) }, label = { Text(tab.label, fontSize = 10.sp) },
                             )
                         }
-                        if (playingTab) {
+                        if (!homeTab) {
                             NavigationBarItem(
-                                selected = false, onClick = { active = Tab.Settings.ordinal },
+                                selected = active == Tab.Settings.ordinal, onClick = { active = Tab.Settings.ordinal },
                                 icon = { TabIcon(Tab.Settings, contentDescription = Tab.Settings.label) },
                             )
                         }

@@ -42,6 +42,7 @@ internal class PianoMidi(
     var playbackAvailable by mutableStateOf(false)
         private set
     var playbackRequested by mutableStateOf(false)
+    var listenRepeat by mutableStateOf(ListenRepeat.Off)
     var playbackVolume by mutableIntStateOf(
         preferences.getInt("volume", DEFAULT_MIDI_OUT_VOLUME).coerceIn(MIDI_OUT_VOLUME_RANGE),
     )
