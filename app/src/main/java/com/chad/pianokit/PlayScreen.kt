@@ -48,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -57,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -72,6 +74,12 @@ private class PlaySelection(val song: PianoSong, val file: UserMidi? = null, val
 internal fun PlayScreen(midi: PianoMidi, openSettings: () -> Unit) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val view = LocalView.current
+    LifecycleStartEffect(view) {
+        val previous = view.keepScreenOn
+        view.keepScreenOn = true
+        onStopOrDispose { view.keepScreenOn = previous }
+    }
     val library = remember(context) { MidiLibrary(context) }
     var selection by remember { mutableStateOf<PlaySelection?>(null) }
     var files by remember { mutableStateOf(emptyList<UserMidi>()) }
