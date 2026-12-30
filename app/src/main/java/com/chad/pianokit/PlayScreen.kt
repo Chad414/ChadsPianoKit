@@ -2,6 +2,7 @@ package com.chad.pianokit
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +23,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -32,6 +34,7 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,7 +56,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
@@ -63,6 +71,8 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -74,6 +84,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -464,8 +475,9 @@ private fun SongPlayer(
             val checkpoint = state.checkpoint?.takeIf { state.learning }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(songTime(scrubPosition?.toDouble() ?: timeline))
-                Slider(
+                TimelineSlider(
                     value = sliderTime,
+                    checkpoint = checkpoint,
                     onValueChange = {
                         if (state.learning) scrubPosition = it
                         else { transport.seek(it.toDouble()); sync(cut = true) }
@@ -475,14 +487,7 @@ private fun SongPlayer(
                     },
                     enabled = !advancing && (!state.learning || !pianoLoading),
                     valueRange = 0f..song.duration.toFloat(),
-                    modifier = Modifier.weight(1f).semantics { contentDescription = "Timeline" }.drawWithContent {
-                        drawContent()
-                        if (checkpoint != null && song.duration > 0) {
-                            val inset = 3.dp.toPx()
-                            val x = inset + (size.width - 2 * inset) * (checkpoint / song.duration).toFloat()
-                            drawLine(BlueInk, Offset(x, center.y + 5.dp.toPx()), Offset(x, center.y + 16.dp.toPx()), 2.dp.toPx())
-                        }
-                    },
+                    modifier = Modifier.weight(1f),
                 )
                 Text(songTime(song.duration))
             }
@@ -503,68 +508,127 @@ private fun SongPlayer(
             if (state.scoring && state.finished) Panel(Modifier.fillMaxWidth(), contentPadding = 8.dp) { score() }
             else Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) { score() }
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (!state.learning) {
-                Button(onClick = { transport.toggle(); sync(cut = !transport.playing) }, enabled = !pianoLoading && !advancing) {
-                    Text(if (state.playing) "Pause" else "Start")
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+            FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!state.learning) {
+                    Button(onClick = { transport.toggle(); sync(cut = !transport.playing) }, enabled = !pianoLoading && !advancing) {
+                        Text(if (state.playing) "Pause" else "Start")
+                    }
                 }
-            }
-            OutlinedButton(onClick = { transport.restart(); sync(cut = true) }, enabled = !advancing) { Text("Restart") }
-            if (state.mode == PlayMode.Listen) {
-                PlaybackSpeedMenu(speed, changeSpeed)
-                IconButton(
-                    onClick = { midi.listenRepeat = repeat.next(userMidi) },
-                ) {
-                    Icon(painterResource(if (repeat == ListenRepeat.One) R.drawable.ic_repeat_one else R.drawable.ic_repeat),
-                        contentDescription = repeat.label,
-                        modifier = if (repeat == ListenRepeat.Off) Modifier else Modifier.clip(CircleShape).background(CardPaper),
-                        tint = if (repeat == ListenRepeat.Off) Muted else BlueInk)
+                OutlinedButton(onClick = { transport.restart(); sync(cut = true) }, enabled = !advancing) { Text("Restart") }
+                if (state.mode == PlayMode.Listen) {
+                    PlaybackSpeedMenu(speed, changeSpeed)
+                    IconButton(
+                        onClick = { midi.listenRepeat = repeat.next(userMidi) },
+                    ) {
+                        Icon(painterResource(if (repeat == ListenRepeat.One) R.drawable.ic_repeat_one else R.drawable.ic_repeat),
+                            contentDescription = repeat.label,
+                            modifier = if (repeat == ListenRepeat.Off) Modifier else Modifier.clip(CircleShape).background(CardPaper),
+                            tint = if (repeat == ListenRepeat.Off) Muted else BlueInk)
+                    }
+                    IconToggleButton(
+                        checked = shuffle, onCheckedChange = changeShuffle, enabled = userMidi,
+                        modifier = Modifier.semantics { contentDescription = "Shuffle" },
+                    ) {
+                        Icon(painterResource(R.drawable.ic_shuffle), contentDescription = null,
+                            modifier = if (shuffle) Modifier.clip(CircleShape).background(CardPaper) else Modifier,
+                            tint = when {
+                                !userMidi -> Muted.copy(alpha = .38f)
+                                shuffle -> BlueInk
+                                else -> Muted
+                            })
+                    }
                 }
-                IconToggleButton(
-                    checked = shuffle, onCheckedChange = changeShuffle, enabled = userMidi,
-                    modifier = Modifier.semantics { contentDescription = "Shuffle" },
-                ) {
-                    Icon(painterResource(R.drawable.ic_shuffle), contentDescription = null,
-                        modifier = if (shuffle) Modifier.clip(CircleShape).background(CardPaper) else Modifier,
-                        tint = when {
-                            !userMidi -> Muted.copy(alpha = .38f)
-                            shuffle -> BlueInk
-                            else -> Muted
-                        })
+                if (state.mode == PlayMode.Along) {
+                    ChoiceSegments(AlongChoices, state.alongMode) { choice ->
+                        if (choice != transport.alongMode) {
+                            transport.switchMode(PlayMode.Along, choice)
+                            sync(cut = true)
+                        }
+                    }
                 }
-            }
-            if (state.mode == PlayMode.Along) {
-                ChoiceSegments(AlongChoices, state.alongMode) { choice ->
-                    if (choice != transport.alongMode) {
-                        transport.switchMode(PlayMode.Along, choice)
-                        sync(cut = true)
+                if (state.learning) {
+                    OutlinedButton(onClick = { transport.stepBack(); sync(cut = true) }, enabled = state.canStepBack && !pianoLoading) {
+                        Text("Previous step")
+                    }
+                    OutlinedButton(onClick = { transport.stepForward(); sync(cut = true) }, enabled = state.canStepForward && !pianoLoading) {
+                        Text("Next step")
                     }
                 }
             }
             if (state.learning) {
-                OutlinedButton(onClick = { transport.stepBack(); sync(cut = true) }, enabled = state.canStepBack && !pianoLoading) {
-                    Text("Previous step")
-                }
-                OutlinedButton(onClick = { transport.stepForward(); sync(cut = true) }, enabled = state.canStepForward && !pianoLoading) {
-                    Text("Next step")
-                }
                 val hasCheckpoint = state.checkpoint != null
-                IconButton(
-                    onClick = { transport.toggleCheckpoint(); sync() },
-                    modifier = Modifier.semantics { contentDescription = if (hasCheckpoint) "Clear checkpoint" else "Set checkpoint" },
-                ) {
-                    Icon(painterResource(R.drawable.ic_checkpoint), contentDescription = null, tint = if (hasCheckpoint) BlueInk else Muted)
-                }
-                if (hasCheckpoint) IconButton(
-                    onClick = { transport.returnToCheckpoint(); sync(cut = true) },
-                    enabled = !pianoLoading,
-                    modifier = Modifier.semantics { contentDescription = "Return to checkpoint" },
-                ) {
-                    Icon(painterResource(R.drawable.ic_checkpoint_return), contentDescription = null, tint = BlueInk)
+                Row {
+                    if (hasCheckpoint) IconButton(
+                        onClick = { transport.returnToCheckpoint(); sync(cut = true) },
+                        enabled = !pianoLoading,
+                        modifier = Modifier.semantics { contentDescription = "Return to checkpoint" },
+                    ) {
+                        Icon(painterResource(R.drawable.ic_checkpoint_return), contentDescription = null, tint = BlueInk)
+                    }
+                    IconButton(
+                        onClick = { transport.toggleCheckpoint(); sync() },
+                        modifier = Modifier.semantics { contentDescription = if (hasCheckpoint) "Clear checkpoint" else "Set checkpoint" },
+                    ) {
+                        Icon(painterResource(R.drawable.ic_checkpoint), contentDescription = null, tint = if (hasCheckpoint) BlueInk else Muted)
+                    }
                 }
             }
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TimelineSlider(
+    value: Float,
+    checkpoint: Double?,
+    onValueChange: (Float) -> Unit,
+    onValueChangeFinished: () -> Unit,
+    enabled: Boolean,
+    valueRange: ClosedFloatingPointRange<Float>,
+    modifier: Modifier,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    var thumbSize by remember { mutableStateOf(IntSize.Zero) }
+    Slider(
+        value = value,
+        onValueChange = onValueChange,
+        onValueChangeFinished = onValueChangeFinished,
+        enabled = enabled,
+        valueRange = valueRange,
+        modifier = modifier.semantics { contentDescription = "Timeline" },
+        interactionSource = interactionSource,
+        thumb = {
+            SliderDefaults.Thumb(interactionSource, Modifier.onSizeChanged { thumbSize = it }, enabled = enabled)
+        },
+        track = { state ->
+            SliderDefaults.Track(
+                sliderState = state,
+                enabled = enabled,
+                modifier = Modifier.drawWithContent {
+                    drawContent()
+                    val duration = valueRange.endInclusive - valueRange.start
+                    if (checkpoint != null && duration > 0 && thumbSize.width > 0) {
+                        val fraction = ((checkpoint.toFloat() - valueRange.start) / duration).coerceIn(0f, 1f)
+                        val offset = (size.width * fraction).roundToInt()
+                        val left = if (layoutDirection == LayoutDirection.Ltr) offset - thumbSize.width / 2
+                            else size.width.toInt() - offset - (thumbSize.width + 1) / 2
+                        val top = (size.height.toInt() - thumbSize.height) / 2
+                        val markerSize = Size(thumbSize.width.toFloat(), thumbSize.height.toFloat())
+                        val radius = markerSize.width / 2
+                        drawRoundRect(Color.White, Offset(left.toFloat(), top.toFloat()), markerSize, CornerRadius(radius))
+                        val stroke = 0.5.dp.toPx().coerceAtMost(radius)
+                        drawRoundRect(
+                            BlueInk.copy(alpha = 0.28f), Offset(left + stroke / 2, top + stroke / 2),
+                            Size(markerSize.width - stroke, markerSize.height - stroke),
+                            CornerRadius(radius - stroke / 2), style = Stroke(stroke),
+                        )
+                    }
+                },
+            )
+        },
+    )
 }
 
 private class WrongKeyFlash(val pitch: Int)
