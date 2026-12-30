@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -53,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
@@ -508,6 +510,7 @@ private fun SongPlayer(
             if (state.scoring && state.finished) Panel(Modifier.fillMaxWidth(), contentPadding = 8.dp) { score() }
             else Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) { score() }
         }
+        val backToCheckpoint = state.learning && state.checkpoint != null
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
             FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!state.learning) {
@@ -515,7 +518,24 @@ private fun SongPlayer(
                         Text(if (state.playing) "Pause" else "Start")
                     }
                 }
-                OutlinedButton(onClick = { transport.restart(); sync(cut = true) }, enabled = !advancing) { Text("Restart") }
+                OutlinedButton(
+                    onClick = { transport.restart(); sync(cut = true) },
+                    enabled = !advancing && (!backToCheckpoint || !pianoLoading),
+                ) {
+                    if (state.learning) {
+                        val icon = if (backToCheckpoint) R.drawable.ic_checkpoint else R.drawable.ic_restart
+                        Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Box(contentAlignment = Alignment.CenterStart) {
+                            if (!backToCheckpoint) {
+                                Text("Back to checkpoint", Modifier.alpha(0f).clearAndSetSemantics {}, maxLines = 1)
+                            }
+                            Text(if (backToCheckpoint) "Back to checkpoint" else "Restart", maxLines = 1)
+                        }
+                    } else {
+                        Text("Restart")
+                    }
+                }
                 if (state.mode == PlayMode.Listen) {
                     PlaybackSpeedMenu(speed, changeSpeed)
                     IconButton(
@@ -557,21 +577,11 @@ private fun SongPlayer(
                 }
             }
             if (state.learning) {
-                val hasCheckpoint = state.checkpoint != null
-                Row {
-                    if (hasCheckpoint) IconButton(
-                        onClick = { transport.returnToCheckpoint(); sync(cut = true) },
-                        enabled = !pianoLoading,
-                        modifier = Modifier.semantics { contentDescription = "Return to checkpoint" },
-                    ) {
-                        Icon(painterResource(R.drawable.ic_checkpoint_return), contentDescription = null, tint = BlueInk)
-                    }
-                    IconButton(
-                        onClick = { transport.toggleCheckpoint(); sync() },
-                        modifier = Modifier.semantics { contentDescription = if (hasCheckpoint) "Clear checkpoint" else "Set checkpoint" },
-                    ) {
-                        Icon(painterResource(R.drawable.ic_checkpoint), contentDescription = null, tint = if (hasCheckpoint) BlueInk else Muted)
-                    }
+                IconButton(
+                    onClick = { transport.toggleCheckpoint(); sync() },
+                    modifier = Modifier.semantics { contentDescription = if (backToCheckpoint) "Clear checkpoint" else "Set checkpoint" },
+                ) {
+                    Icon(painterResource(R.drawable.ic_checkpoint), contentDescription = null, tint = if (backToCheckpoint) BlueInk else Muted)
                 }
             }
         }

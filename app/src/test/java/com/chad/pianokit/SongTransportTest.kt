@@ -11,7 +11,7 @@ class SongTransportTest {
         SongNote(60, 1.0, 1.5, 80, 0),
     ), mapOf(0 to "Right", 1 to "Left"), 1.5)
 
-    @Test fun checkpointReturnsToExactTimeBetweenGatesAndWaits() {
+    @Test fun learnRestartReturnsToExactCheckpointAndWaitsUntilItIsCleared() {
         val transport = SongTransport(song)
         transport.configure(PlayMode.Along, setOf(0))
         transport.press(60)
@@ -20,7 +20,7 @@ class SongTransportTest {
         transport.toggleCheckpoint()
         transport.stepForward()
         assertEquals(1.0, transport.time, 0.0)
-        transport.returnToCheckpoint()
+        transport.restart()
         transport.advance(2.0, 1.0)
         assertEquals(.35, transport.time, 0.0)
         assertEquals(setOf(60), transport.expected)
@@ -31,8 +31,9 @@ class SongTransportTest {
         assertEquals(1.0, transport.time, 0.0)
         transport.toggleCheckpoint()
         assertNull(transport.checkpoint)
-        transport.returnToCheckpoint()
-        assertEquals(1.0, transport.time, 0.0)
+        transport.restart()
+        assertEquals(0.0, transport.time, 0.0)
+        assertEquals(setOf(60, 64), transport.expected)
     }
 
     @Test fun checkpointAtAGateClearsPartialAnswersOnReturn() {
@@ -40,11 +41,35 @@ class SongTransportTest {
         transport.configure(PlayMode.Along, setOf(0))
         transport.toggleCheckpoint()
         transport.press(60)
-        transport.returnToCheckpoint()
+        transport.restart()
         transport.press(64)
         assertEquals(setOf(60, 64), transport.expected)
         transport.press(60)
         assertTrue(transport.expected.isEmpty())
+    }
+
+    @Test fun scoreAndListenRestartFromTheBeginningEvenWithALearnCheckpoint() {
+        val transport = SongTransport(song)
+        transport.configure(PlayMode.Along, setOf(0))
+        transport.stepForward()
+        transport.toggleCheckpoint()
+        assertEquals(1.0, transport.checkpoint!!, 0.0)
+
+        transport.switchMode(PlayMode.Along, AlongMode.Score)
+        transport.toggle()
+        transport.press(60)
+        transport.press(64)
+        transport.advance(1.0, 1.0)
+        transport.restart()
+        assertEquals(0.0, transport.time, 0.0)
+        assertEquals(0, transport.correct)
+        assertFalse(transport.playing)
+
+        transport.switchMode(PlayMode.Listen)
+        transport.seek(.5)
+        transport.restart()
+        assertEquals(0.0, transport.time, 0.0)
+        assertEquals(1.0, transport.checkpoint!!, 0.0)
     }
 
     @Test fun waitsForHeldChordAndLetsOtherTracksSound() {

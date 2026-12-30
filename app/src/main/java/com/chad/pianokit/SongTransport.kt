@@ -84,12 +84,12 @@ internal class SongTransport(val song: PianoSong) {
             } else map.add(Gate(note.start, mutableSetOf(note.pitch)))
         }
         gates = map
-        restart()
+        resetToStart()
     }
 
     fun toggle() {
         if (finished) {
-            restart()
+            resetToStart()
             if (playing) return
         }
         if (playing) {
@@ -118,6 +118,20 @@ internal class SongTransport(val song: PianoSong) {
     }
 
     fun restart() {
+        val at = checkpoint
+        if (!learning || at == null) {
+            resetToStart()
+            return
+        }
+        next = upcomingStep(at)
+        waiting = next in gates.indices
+        checkpointTailHold = !waiting
+        playing = waiting
+        clearAnswer()
+        reposition(at)
+    }
+
+    private fun resetToStart() {
         playing = false
         waiting = false
         checkpointTailHold = false
@@ -143,17 +157,6 @@ internal class SongTransport(val song: PianoSong) {
         if (!learning) return
         checkpoint = if (checkpoint == null) time else null
         revision++
-    }
-
-    fun returnToCheckpoint() {
-        val at = checkpoint ?: return
-        if (!learning) return
-        next = upcomingStep(at)
-        waiting = next in gates.indices
-        checkpointTailHold = !waiting
-        playing = waiting
-        clearAnswer()
-        reposition(at)
     }
 
     private fun upcomingStep(to: Double): Int {
