@@ -102,4 +102,22 @@ class MidiSongTest {
             if (difficulty != Difficulty.Easy) assertEquals(listOf("Right hand", "Left hand"), song.tracks.values.toList())
         }
     }
+
+    @Test fun importedPedalExtendsLearnAccompanimentOnlyUntilItsWrittenRelease() {
+        val song = StandardMidi.parse(midi(
+            track(0, 0xb0, 64, 127, 0, 0x90, 48, 80, 96, 48, 0, 96, 0xb0, 64, 0, 0, 0xff, 0x2f, 0),
+            track(48, 0x91, 60, 80, 96, 60, 0, 0, 0xff, 0x2f, 0),
+        ), "Pedal")
+        val transport = SongTransport(song)
+        transport.configure(PlayMode.Along, setOf(1))
+        transport.advance(.25, 1.0)
+        transport.advance(.25, 1.0)
+        assertEquals(.25, transport.time, 0.0)
+        assertEquals(listOf(48), transport.sounding().map { it.pitch })
+        transport.advance(.5, 1.0)
+        assertEquals(setOf(60), transport.expected)
+        assertTrue(transport.sounding().isEmpty())
+        transport.press(60)
+        assertTrue(transport.sounding().isEmpty())
+    }
 }

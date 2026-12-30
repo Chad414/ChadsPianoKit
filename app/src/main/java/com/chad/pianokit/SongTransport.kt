@@ -13,6 +13,8 @@ internal class SongTransport(val song: PianoSong) {
     private val events = song.notes.flatMapIndexed { i, n -> listOf(Event(n.start, i, true), Event(n.soundingEnd, i, false)) }
         .sortedWith(compareBy<Event> { it.time }.thenBy { it.on })
     private val active = linkedSetOf<Int>()
+    private val learnReleases = mutableMapOf<Int, Double>()
+    private var waitTime = 0.0
     private var cursor = 0
     private var gates = emptyList<Gate>()
     private var next = 0
@@ -185,6 +187,8 @@ internal class SongTransport(val song: PianoSong) {
         time = to.coerceIn(0.0, song.duration)
         cursor = 0
         active.clear()
+        learnReleases.clear()
+        waitTime = 0.0
         updateNotes()
         revision++
     }
@@ -192,7 +196,13 @@ internal class SongTransport(val song: PianoSong) {
     fun advance(seconds: Double, speed: Double) {
         if (!playing) return
         if (scoring) elapsed += seconds
-        if (waiting) return
+        if (waiting) {
+            if (learning) {
+                waitTime += seconds * speed
+                releaseLearnNotes()
+            }
+            return
+        }
         val target = (time + seconds * speed).coerceAtMost(song.duration)
         val gate = gates.getOrNull(next)
         if (gate != null && target >= gate.time) {
@@ -219,7 +229,10 @@ internal class SongTransport(val song: PianoSong) {
         }
         accepted.add(pitch)
         if (touch) touched.add(pitch)
-        if (waiting) completeGateIfReady(gate)
+        if (waiting) {
+            completeGateIfReady(gate)
+            if (learning && !waiting) scheduleLearnReleases()
+        }
         revision++
         return SongPress.Expected
     }
@@ -261,8 +274,36 @@ internal class SongTransport(val song: PianoSong) {
         var changed = false
         while (cursor < events.size && events[cursor].time <= time) {
             val event = events[cursor++]
+            if (!event.on) learnReleases.remove(event.index)
             changed = (if (event.on) active.add(event.index) else active.remove(event.index)) || changed
         }
+        if (learning) {
+            scheduleLearnReleases()
+            releaseLearnNotes()
+        }
         if (changed) revision++
+    }
+
+    private fun scheduleLearnReleases() {
+        val waitingAt = if (waiting) gates[next].time else null
+        for (index in active) {
+            val note = song.notes[index]
+            if (note.track !in practiceTracks && (waitingAt == null || note.start < waitingAt)) {
+                learnReleases.putIfAbsent(index, note.soundingEnd + waitTime)
+            }
+        }
+    }
+
+    private fun releaseLearnNotes() {
+        val releaseTime = time + waitTime
+        val releases = learnReleases.iterator()
+        while (releases.hasNext()) {
+            val (index, end) = releases.next()
+            if (end <= releaseTime) {
+                active.remove(index)
+                releases.remove()
+                revision++
+            }
+        }
     }
 }

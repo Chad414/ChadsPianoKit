@@ -312,6 +312,58 @@ class SongTransportTest {
         assertEquals(listOf(earlier, simultaneous), transport.sounding())
     }
 
+    @Test fun builtInLearnAccompanimentSendsNoteOffsWhileStillWaiting() {
+        val song = builtInSongs.first { it.song.title == "Au clair de la lune" }.song
+        val transport = SongTransport(song)
+        val output = MidiNoteOutput()
+        val messages = mutableListOf<Pair<Int, Int>>()
+        val practiceTrack = song.handTracks.getValue(PianoHand.Right)
+        val firstStep = song.notes.filter { it.track == practiceTrack }.first().start
+        val nextStep = song.notes.first { it.track == practiceTrack && it.start > firstStep }.start
+        fun sync() = output.update(transport.midiOutputNotes(transport.sounding(), emptySet())) { key, velocity ->
+            messages += key to velocity
+        }
+
+        transport.configure(PlayMode.Along, setOf(practiceTrack))
+        transport.advance(firstStep, 1.0)
+        transport.expected.forEach { transport.press(it) }
+        sync()
+        transport.advance(nextStep - firstStep, 1.0)
+        sync()
+        val waitingNotes = transport.sounding()
+        assertTrue(waitingNotes.isNotEmpty())
+        val expected = transport.expected
+        assertTrue(expected.isNotEmpty())
+        val revision = transport.revision
+        messages.clear()
+
+        transport.advance(waitingNotes.maxOf { it.soundingEnd } - nextStep + .01, 1.0)
+        sync()
+        assertEquals(nextStep, transport.time, 0.0)
+        assertEquals(expected, transport.expected)
+        assertTrue(transport.revision > revision)
+        assertEquals(waitingNotes.map { it.channel * 128 + it.pitch to 0 }.toSet(), messages.toSet())
+    }
+
+    @Test fun waitingCountsTowardExistingNotesButNotTowardGatedAttacks() {
+        val earlier = SongNote(48, 0.0, 1.5, 70, 1)
+        val practice = SongNote(60, 1.0, 1.5, 80, 0)
+        val simultaneous = SongNote(50, 1.0, 2.0, 70, 1)
+        val transport = SongTransport(PianoSong("Duet", listOf(earlier, practice, simultaneous), song.tracks, 2.0))
+        transport.configure(PlayMode.Along, setOf(0))
+        transport.advance(1.0, 1.0)
+        transport.advance(.25, 1.0)
+        assertEquals(listOf(earlier), transport.sounding())
+        transport.press(60)
+        assertEquals(listOf(earlier, simultaneous), transport.sounding())
+        transport.advance(.25, 1.0)
+        assertEquals(listOf(simultaneous), transport.sounding())
+        transport.advance(.5, 1.0)
+        assertEquals(listOf(simultaneous), transport.sounding())
+        transport.advance(.25, 1.0)
+        assertTrue(transport.sounding().isEmpty())
+    }
+
     @Test fun learnStartsAndRestartsAutomaticallyAndResumesAfterLifecyclePause() {
         val transport = SongTransport(song)
         transport.configure(PlayMode.Along, setOf(0))
