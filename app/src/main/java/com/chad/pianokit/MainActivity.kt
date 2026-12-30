@@ -96,7 +96,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             MaterialTheme(colorScheme = Colors, typography = PianoTypography) {
-                PianoKit(tracking.midi, tracking.practice)
+                PianoKit(tracking.midi, tracking.practice, tracking.play)
             }
         }
         if (Build.VERSION.SDK_INT >= 33) {
@@ -141,7 +141,7 @@ private enum class Tab(val label: String, val icon: Int) {
 private val MainTabs = listOf(Tab.Home, Tab.Play, Tab.Scales, Tab.Chords, Tab.SightReading, Tab.Reference, Tab.Tuner)
 
 @Composable
-private fun PianoKit(midi: PianoMidi, practice: PracticeStore) {
+private fun PianoKit(midi: PianoMidi, practice: PracticeStore, play: PlaySession) {
     var active by rememberSaveable { mutableIntStateOf(Tab.Home.ordinal) }
     val holder = rememberSaveableStateHolder()
     BoxWithConstraints(Modifier.fillMaxSize().background(Paper).windowInsetsPadding(WindowInsets.safeDrawing)) {
@@ -208,8 +208,8 @@ private fun PianoKit(midi: PianoMidi, practice: PracticeStore) {
                             Tab.SightReading -> SightReadingScreen(midi)
                             Tab.Reference -> CheatSheet()
                             Tab.Tuner -> TunerScreen(midi.options.spelling)
-                            Tab.Settings -> SettingsScreen(practice, midi)
-                            Tab.Play -> PlayScreen(midi) { active = Tab.Settings.ordinal }
+                            Tab.Settings -> SettingsScreen(practice, midi, play)
+                            Tab.Play -> PlayScreen(midi, play) { active = Tab.Settings.ordinal }
                         }
                     }
                 }

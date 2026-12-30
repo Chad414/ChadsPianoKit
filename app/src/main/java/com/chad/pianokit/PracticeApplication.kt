@@ -12,6 +12,7 @@ class PracticeApplication : Application() {
 internal class PracticeTracking(private val context: Context) {
     val practice = PracticeStore(context)
     val midi = PianoMidi(context, practice::record, ::devicesChanged)
+    val play by lazy { PlaySession(context) }
 
     private val lifecycle = PracticeTrackingLifecycle()
     private var serviceRequested = false

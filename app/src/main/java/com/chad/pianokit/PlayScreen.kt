@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -50,7 +51,9 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
@@ -72,12 +75,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
-private class PlaySelection(val song: PianoSong, val file: UserMidi? = null, val autoplay: Boolean = false)
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun PlayScreen(midi: PianoMidi, openSettings: () -> Unit) {
-    val context = LocalContext.current
+internal fun PlayScreen(midi: PianoMidi, session: PlaySession, openSettings: () -> Unit) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val view = LocalView.current
     LifecycleStartEffect(view) {
@@ -85,21 +85,18 @@ internal fun PlayScreen(midi: PianoMidi, openSettings: () -> Unit) {
         view.keepScreenOn = true
         onStopOrDispose { view.keepScreenOn = previous }
     }
-    val library = remember(context) { MidiLibrary(context) }
-    var selection by remember { mutableStateOf<PlaySelection?>(null) }
-    var files by remember { mutableStateOf(emptyList<UserMidi>()) }
-    val groups = remember(files) { groupMidiFiles(files) }
-    var playlistError by remember { mutableStateOf<String?>(null) }
-    var shuffleRemaining by remember { mutableStateOf<List<UserMidi>?>(null) }
-    val current = selection
+    LaunchedEffect(session) { session.open() }
+    val library = session.library
+    val scan = session.scan
+    val groups = scan.groups
+    val current = session.selection
     if (current != null) {
         val file = current.file
-        var speed by remember { mutableDoubleStateOf(1.0) }
         val playNext: suspend (Boolean, ListenRepeat) -> Unit = next@{ shuffle, repeat ->
             if (file != null) {
-                playlistError = null
+                session.playlistError = null
                 val playlist = groupRepeatOrder(groups, file)
-                val candidates = if (shuffle) shuffleOrder(playlist, file, shuffleRemaining, repeat == ListenRepeat.All)
+                val candidates = if (shuffle) shuffleOrder(playlist, file, session.shuffleRemaining, repeat == ListenRepeat.All)
                     else playlist
                 if (shuffle && candidates.isEmpty()) return@next
                 val next = withContext(Dispatchers.IO) {
@@ -115,47 +112,26 @@ internal fun PlayScreen(midi: PianoMidi, openSettings: () -> Unit) {
                 }
                 if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return@next
                 if (next != null) {
-                    if (shuffle) shuffleRemaining = candidates.dropWhile { it != next.file }.drop(1)
-                    selection = next
-                } else playlistError = "Couldn’t play the next MIDI file. Check the folder and refresh."
+                    if (shuffle) session.shuffleRemaining = candidates.dropWhile { it != next.file }.drop(1)
+                    session.selection = next
+                } else session.playlistError = "Couldn’t play the next MIDI file. Check the folder and refresh."
             }
         }
         key(current) {
-            SongPlayer(current, midi, playlistError, speed, { speed = it }, close = {
-                selection = null
-                playlistError = null
-                shuffleRemaining = null
-            }, changeShuffle = {
+            SongPlayer(current, midi, session.playlistError, session.speed, { session.speed = it }, close = session::closeSong, changeShuffle = {
                 midi.listenShuffle = it
-                shuffleRemaining = null
+                session.shuffleRemaining = null
             }, playNext = playNext)
         }
         return
     }
     val scope = rememberCoroutineScope()
-    var difficulty by remember { mutableStateOf<Difficulty?>(null) }
-    var refresh by remember { mutableIntStateOf(0) }
-    var loading by remember { mutableStateOf(false) }
     var opening by remember { mutableStateOf(false) }
-    var scanError by remember { mutableStateOf<String?>(null) }
     var songError by remember { mutableStateOf<String?>(null) }
     val folder = library.folder
-    LaunchedEffect(folder, refresh) {
-        if (folder == null) return@LaunchedEffect
-        loading = true
-        scanError = null
-        try {
-            files = withContext(Dispatchers.IO) { library.list(folder) }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            files = emptyList()
-            scanError = "Couldn’t read the MIDI folder. Check access in Settings and refresh."
-        } finally {
-            loading = false
-        }
-    }
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val difficulty = session.difficulty
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 24.dp), state = session.menuScroll,
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             Column(Modifier.padding(top = 16.dp, bottom = 5.dp)) {
                 Text("PLAY AT YOUR PACE", color = BlueInk, style = MaterialTheme.typography.labelLarge)
@@ -166,14 +142,17 @@ internal fun PlayScreen(midi: PianoMidi, openSettings: () -> Unit) {
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Your MIDI files", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                if (folder != null) TextButton(onClick = { refresh++ }, enabled = !loading) { Text("Refresh") }
+                if (scan.loading) CircularProgressIndicator(
+                    Modifier.size(16.dp).semantics { contentDescription = "Scanning for MIDI files" }, strokeWidth = 2.dp,
+                )
+                if (folder != null) TextButton(onClick = session::refresh, enabled = !scan.loading) { Text("Refresh") }
                 else TextButton(onClick = openSettings) { Text("Open Settings") }
             }
             val status = when {
                 folder == null -> "Choose a MIDI folder in Settings."
-                loading -> "Scanning for MIDI files…"
-                scanError != null -> scanError
-                files.isEmpty() -> "No .mid or .midi files found in this folder."
+                scan.loading -> null
+                scan.failed -> "Couldn’t read the MIDI folder. Check access in Settings and refresh."
+                groups.isEmpty() -> "No .mid or .midi files found in this folder."
                 else -> null
             }
             if (status != null) Text(status, color = Muted, modifier = Modifier.padding(bottom = 4.dp))
@@ -186,7 +165,7 @@ internal fun PlayScreen(midi: PianoMidi, openSettings: () -> Unit) {
                 try {
                     val loaded = withContext(Dispatchers.IO) { library.load(file) }
                     file.folder?.let { midi.expandedMidiFolders += it.id }
-                    selection = PlaySelection(loaded, file)
+                    session.selection = PlaySelection(loaded, file)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
@@ -211,15 +190,15 @@ internal fun PlayScreen(midi: PianoMidi, openSettings: () -> Unit) {
         item {
             Text("Built-in", style = MaterialTheme.typography.titleLarge)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(difficulty == null, { difficulty = null }, label = { Text("All") })
+                FilterChip(difficulty == null, { session.difficulty = null }, label = { Text("All") })
                 Difficulty.entries.forEach { level ->
-                    FilterChip(difficulty == level, { difficulty = level }, label = { Text(level.name) })
+                    FilterChip(difficulty == level, { session.difficulty = level }, label = { Text(level.name) })
                 }
             }
         }
         items(builtInSongs.filter { difficulty == null || it.difficulty == difficulty }, key = { it.song.title }) { entry ->
             SongRow(entry.song.title, "${entry.difficulty.name} · ${songTime(entry.song.duration)} · ${trackCount(entry.song.tracks.size)}", !opening) {
-                selection = PlaySelection(entry.song)
+                session.selection = PlaySelection(entry.song)
             }
         }
         item { Text("Practice arrangements of public-domain music.", color = Muted, modifier = Modifier.padding(bottom = 14.dp)) }
@@ -279,18 +258,18 @@ private fun SongPlayer(
     playNext: suspend (Boolean, ListenRepeat) -> Unit,
 ) {
     val song = selection.song
-    val transport = remember { SongTransport(song).apply { if (selection.autoplay) toggle() } }
+    val transport = selection.transport
     val audio = remember { SongAudio() }
     val options = midi.options
     SideEffect { audio.tabletVolume = options.tabletVolume }
     val assets = LocalContext.current.assets
     var pianoLoading by remember { mutableStateOf(true) }
     var pianoError by remember { mutableStateOf(false) }
-    var revision by remember { mutableIntStateOf(0) }
-    val position = remember { mutableDoubleStateOf(0.0) }
-    var timeline by remember { mutableDoubleStateOf(0.0) }
+    var revision by remember { mutableIntStateOf(transport.revision) }
+    val position = remember { mutableDoubleStateOf(transport.time) }
+    var timeline by remember { mutableDoubleStateOf(transport.time) }
     var scrubPosition by remember { mutableStateOf<Float?>(null) }
-    var scoreSeconds by remember { mutableIntStateOf(0) }
+    var scoreSeconds by remember { mutableIntStateOf(transport.elapsed.toInt()) }
     var wrongFlash by remember { mutableStateOf<WrongKeyFlash?>(null) }
     var output by remember { mutableStateOf(false) }
     var outputError by remember { mutableStateOf(false) }
@@ -371,6 +350,7 @@ private fun SongPlayer(
         onDispose {
             unsubscribe()
             lifecycle.removeObserver(observer)
+            transport.pause()
             audio.close()
         }
     }
@@ -481,6 +461,7 @@ private fun SongPlayer(
         }
         if (!state.scoring) {
             val sliderTime = scrubPosition ?: timeline.toFloat()
+            val checkpoint = state.checkpoint?.takeIf { state.learning }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(songTime(scrubPosition?.toDouble() ?: timeline))
                 Slider(
@@ -493,7 +474,15 @@ private fun SongPlayer(
                         scrubPosition?.let { transport.seek(it.toDouble()); sync(cut = true) }
                     },
                     enabled = !advancing && (!state.learning || !pianoLoading),
-                    valueRange = 0f..song.duration.toFloat(), modifier = Modifier.weight(1f).semantics { contentDescription = "Timeline" },
+                    valueRange = 0f..song.duration.toFloat(),
+                    modifier = Modifier.weight(1f).semantics { contentDescription = "Timeline" }.drawWithContent {
+                        drawContent()
+                        if (checkpoint != null && song.duration > 0) {
+                            val inset = 3.dp.toPx()
+                            val x = inset + (size.width - 2 * inset) * (checkpoint / song.duration).toFloat()
+                            drawLine(BlueInk, Offset(x, center.y + 5.dp.toPx()), Offset(x, center.y + 16.dp.toPx()), 2.dp.toPx())
+                        }
+                    },
                 )
                 Text(songTime(song.duration))
             }
@@ -558,6 +547,20 @@ private fun SongPlayer(
                 }
                 OutlinedButton(onClick = { transport.stepForward(); sync(cut = true) }, enabled = state.canStepForward && !pianoLoading) {
                     Text("Next step")
+                }
+                val hasCheckpoint = state.checkpoint != null
+                IconButton(
+                    onClick = { transport.toggleCheckpoint(); sync() },
+                    modifier = Modifier.semantics { contentDescription = if (hasCheckpoint) "Clear checkpoint" else "Set checkpoint" },
+                ) {
+                    Icon(painterResource(R.drawable.ic_checkpoint), contentDescription = null, tint = if (hasCheckpoint) BlueInk else Muted)
+                }
+                if (hasCheckpoint) IconButton(
+                    onClick = { transport.returnToCheckpoint(); sync(cut = true) },
+                    enabled = !pianoLoading,
+                    modifier = Modifier.semantics { contentDescription = "Return to checkpoint" },
+                ) {
+                    Icon(painterResource(R.drawable.ic_checkpoint_return), contentDescription = null, tint = BlueInk)
                 }
             }
         }

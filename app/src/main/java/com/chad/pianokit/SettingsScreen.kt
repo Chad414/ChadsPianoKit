@@ -43,7 +43,7 @@ import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun SettingsScreen(practice: PracticeStore, midi: PianoMidi) {
+internal fun SettingsScreen(practice: PracticeStore, midi: PianoMidi, play: PlaySession) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val version = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
@@ -52,13 +52,14 @@ internal fun SettingsScreen(practice: PracticeStore, midi: PianoMidi) {
     var pending by remember { mutableStateOf<PracticeBackup?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    val library = remember(context) { MidiLibrary(context) }
+    val library = play.library
     var folder by remember { mutableStateOf(library.folderName) }
     var folderError by remember { mutableStateOf(false) }
     val chooseFolder = rememberLauncherForActivityResult(OpenDocumentTree()) { uri ->
         if (uri != null) scope.launch {
             folderError = try {
                 withContext(Dispatchers.IO) { library.select(uri) }
+                play.folderChanged()
                 folder = library.folderName
                 false
             } catch (error: CancellationException) {
@@ -212,6 +213,7 @@ internal fun SettingsScreen(practice: PracticeStore, midi: PianoMidi) {
                 OutlinedButton(onClick = { chooseFolder.launch(library.folder) }) { Text("Choose MIDI folder") }
                 if (folder != null) TextButton(onClick = {
                     library.clear()
+                    play.folderChanged()
                     folder = null
                     folderError = false
                 }) { Text("Clear") }

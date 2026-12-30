@@ -5,7 +5,14 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import java.io.IOException
 import kotlin.coroutines.coroutineContext
 
@@ -30,6 +37,43 @@ internal fun groupMidiFiles(files: List<UserMidi>): Map<MidiFolder?, List<UserMi
 
 internal fun groupRepeatOrder(groups: Map<MidiFolder?, List<UserMidi>>, current: UserMidi): List<UserMidi> =
     repeatOrder(groups[current.folder].orEmpty().filter { it.duration != null || it == current }, current)
+
+internal data class MidiScan(
+    val groups: Map<MidiFolder?, List<UserMidi>> = emptyMap(),
+    val loading: Boolean = false,
+    val failed: Boolean = false,
+)
+
+internal class MidiScanCache(
+    private val scope: CoroutineScope,
+    private val scan: suspend (String) -> Map<MidiFolder?, List<UserMidi>>,
+) {
+    var state by mutableStateOf(MidiScan())
+        private set
+    private var folder: String? = null
+    private var job: Job? = null
+
+    fun request(folder: String?, refresh: Boolean = false) {
+        if (!refresh && this.folder == folder) return
+        job?.cancel()
+        val previous = if (this.folder == folder) state.groups else emptyMap()
+        this.folder = folder
+        state = MidiScan(previous, loading = folder != null)
+        job = folder?.let { key ->
+            scope.launch {
+                val result = try {
+                    MidiScan(scan(key))
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    MidiScan(failed = true)
+                }
+                coroutineContext.ensureActive()
+                state = result
+            }
+        }
+    }
+}
 
 internal class MidiLibrary(context: Context) {
     private data class Directory(val id: String, val folder: MidiFolder?, val subpath: String)

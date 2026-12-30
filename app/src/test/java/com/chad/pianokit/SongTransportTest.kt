@@ -11,6 +11,42 @@ class SongTransportTest {
         SongNote(60, 1.0, 1.5, 80, 0),
     ), mapOf(0 to "Right", 1 to "Left"), 1.5)
 
+    @Test fun checkpointReturnsToExactTimeBetweenGatesAndWaits() {
+        val transport = SongTransport(song)
+        transport.configure(PlayMode.Along, setOf(0))
+        transport.press(60)
+        transport.press(64)
+        transport.advance(.35, 1.0)
+        transport.toggleCheckpoint()
+        transport.stepForward()
+        assertEquals(1.0, transport.time, 0.0)
+        transport.returnToCheckpoint()
+        transport.advance(2.0, 1.0)
+        assertEquals(.35, transport.time, 0.0)
+        assertEquals(setOf(60), transport.expected)
+        transport.pause()
+        transport.resumeLearning()
+        assertEquals(.35, transport.time, 0.0)
+        transport.press(60)
+        assertEquals(1.0, transport.time, 0.0)
+        transport.toggleCheckpoint()
+        assertNull(transport.checkpoint)
+        transport.returnToCheckpoint()
+        assertEquals(1.0, transport.time, 0.0)
+    }
+
+    @Test fun checkpointAtAGateClearsPartialAnswersOnReturn() {
+        val transport = SongTransport(song)
+        transport.configure(PlayMode.Along, setOf(0))
+        transport.toggleCheckpoint()
+        transport.press(60)
+        transport.returnToCheckpoint()
+        transport.press(64)
+        assertEquals(setOf(60, 64), transport.expected)
+        transport.press(60)
+        assertTrue(transport.expected.isEmpty())
+    }
+
     @Test fun waitsForHeldChordAndLetsOtherTracksSound() {
         val transport = SongTransport(song)
         transport.configure(PlayMode.Along, setOf(0), AlongMode.Score)

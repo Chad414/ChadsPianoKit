@@ -17,6 +17,7 @@ internal class SongTransport(val song: PianoSong) {
     private var gates = emptyList<Gate>()
     private var next = 0
     private var waiting = false
+    private var checkpointTailHold = false
     private val accepted = mutableSetOf<Int>()
     private val touched = mutableSetOf<Int>()
     var mode = PlayMode.Listen
@@ -36,6 +37,8 @@ internal class SongTransport(val song: PianoSong) {
     var wrong = 0
         private set
     var revision = 0
+        private set
+    var checkpoint: Double? = null
         private set
     val finished get() = time >= song.duration
     val expected: Set<Int> get() = if (waiting) gates[next].pitches else emptySet()
@@ -97,7 +100,7 @@ internal class SongTransport(val song: PianoSong) {
     }
 
     fun resumeLearning() {
-        if (learning && !playing && !finished) start()
+        if (learning && !playing && !finished && !checkpointTailHold) start()
     }
 
     private fun start() {
@@ -117,6 +120,7 @@ internal class SongTransport(val song: PianoSong) {
     fun restart() {
         playing = false
         waiting = false
+        checkpointTailHold = false
         next = 0
         clearAnswer()
         elapsed = 0.0
@@ -135,6 +139,23 @@ internal class SongTransport(val song: PianoSong) {
         jumpToStep(upcomingStep(to).coerceAtMost(gates.lastIndex))
     }
 
+    fun toggleCheckpoint() {
+        if (!learning) return
+        checkpoint = if (checkpoint == null) time else null
+        revision++
+    }
+
+    fun returnToCheckpoint() {
+        val at = checkpoint ?: return
+        if (!learning) return
+        next = upcomingStep(at)
+        waiting = next in gates.indices
+        checkpointTailHold = !waiting
+        playing = waiting
+        clearAnswer()
+        reposition(at)
+    }
+
     private fun upcomingStep(to: Double): Int {
         val index = gates.binarySearchBy(to.coerceIn(0.0, song.duration)) { it.time }
         return if (index >= 0) index else -index - 1
@@ -149,6 +170,7 @@ internal class SongTransport(val song: PianoSong) {
     }
 
     private fun jumpToStep(step: Int) {
+        checkpointTailHold = false
         next = step
         waiting = true
         playing = true
@@ -205,6 +227,10 @@ internal class SongTransport(val song: PianoSong) {
         clearAnswer()
         waiting = false
         next++
+        if (time < gate.time) {
+            time = gate.time
+            updateNotes()
+        }
     }
 
     private fun clearAnswer() {
